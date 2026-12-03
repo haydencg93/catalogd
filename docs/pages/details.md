@@ -12,7 +12,7 @@ The page aggregates data from multiple third-party APIs and a proprietary backen
 * **OpenLibrary API:** Retrieves book metadata, page counts, and author information.
 
 
-* **Last.fm API:** Sources album tracklists, cover art, and artist biographies.
+* **MusicBrainz and Cover Art Archive:** Supply release tracklists, metadata, tags, and album covers. MusicBrainz does not provide album biographies.
 
 
 * **YouTube oEmbed API:** Retrieves metadata and thumbnail data for YouTube video links.
@@ -34,7 +34,7 @@ When the page loads, `details.js` extracts the `id` and `type` from the URL quer
 if (type === 'youtube') {
     // Fetch via YouTube oEmbed
 } else if (type === 'album') {
-    // Parse composite ID and fetch via Last.fm
+    // Parse composite ID and resolve the MusicBrainz release
     const [artistName, albumName] = decodedId.split('|||');
 } else if (type === 'book') {
     // Fetch via OpenLibrary JSON endpoints

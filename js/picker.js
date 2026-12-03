@@ -345,7 +345,7 @@ async function fetchMediaDetails(type, id) {
 
     if (type === 'album') {
         const [artist, album] = decodeURIComponent(id).split('|||');
-        const response = await fetch(`${PROXY_URL}/api/lastfm?method=album.getinfo&artist=${encodeURIComponent(artist)}&album=${encodeURIComponent(album)}`);
+        const response = await fetch(`${PROXY_URL}/api/music?method=getAlbum&artist=${encodeURIComponent(artist)}&album=${encodeURIComponent(album)}`);
         const result = await response.json();
         if (!result.album || result.error) return null;
         const albumData = result.album;

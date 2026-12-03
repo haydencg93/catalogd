@@ -9,7 +9,7 @@ The Profile page orchestrates a massive amount of data using a hybrid local/remo
 * **Supabase:** Serves as the backend, querying multiple tables including `profiles`, `media_status`, `user_characters`, `user_fandoms`, `media_logs`, and `follows`.
 
 
-* **External Media APIs:** TMDB, OpenLibrary, Last.fm, and YouTube oEmbed APIs are used to asynchronously fetch posters, covers, and titles for logged items.
+* **External Media APIs:** TMDB, OpenLibrary, MusicBrainz, Cover Art Archive, and YouTube oEmbed APIs are used to asynchronously fetch posters, covers, and titles for logged items.
 
 
 * **Sortable.js:** Loaded via CDN to enable fluid, drag-and-drop reordering of followed people and fandoms.
@@ -40,7 +40,7 @@ The top of the profile renders the user's customized identity.
 * **Visuals:** The `.profile-banner` and `.avatar-placeholder` elements are styled using background images. If no avatar exists, it falls back to the UI Avatars API; if that fails, it renders the first letter of their name.
 
 
-* **Social Links:** The application parses a `socials` JSON object stored in the profile to dynamically append hyperlink icons (Instagram, Last.fm, Letterboxd, etc.) to the `.user-bio-container`.
+* **Social Links:** The application parses a `socials` JSON object stored in the profile to dynamically append hyperlink icons (Instagram, ListenBrainz, Letterboxd, etc.) to the `.user-bio-container`.
 
 
 * **Copy Link:** A small link icon (🔗) is injected next to the username. Clicking it builds a clean URL (`?user=username`) and uses `navigator.clipboard.writeText()` to copy it, providing visual feedback by temporarily changing the icon to a green checkmark (✅).

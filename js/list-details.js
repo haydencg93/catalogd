@@ -616,10 +616,10 @@ async function setupSearch() {
 
         const bookRes = await fetch(`https://openlibrary.org/search.json?q=${encodeURIComponent(query)}&limit=3`).then(r => r.json());
         
-        let albumRes = { results: { albummatches: { album: [] } } };
+        let albumRes = { albums: [] };
         try {
-            albumRes = await fetch(`${PROXY_URL}/api/lastfm?method=album.search&album=${encodeURIComponent(query)}`).then(r => r.json());
-        } catch (e) { console.error("Last.fm search failed", e); }
+            albumRes = await fetch(`${PROXY_URL}/api/music?method=searchAlbums&album=${encodeURIComponent(query)}`).then(r => r.json());
+        } catch (e) { console.error("MusicBrainz search failed", e); }
 
         renderSearchResults(tmdbRes.results, bookRes.docs, albumRes);
     });
@@ -659,7 +659,7 @@ function renderSearchResults(tmdb, books, albums) {
         resultsDiv.appendChild(div);
     });
 
-    albums?.results?.albummatches?.album?.slice(0, 3).forEach(a => {
+    albums?.albums?.slice(0, 3).forEach(a => {
         const div = document.createElement('div');
         div.className = 'search-result-item';
         let img = a.image && a.image[2]['#text'] ? a.image[2]['#text'] : 'https://placehold.co/92x138/1b2228/eb3486?text=Music';
@@ -727,7 +727,7 @@ async function fetchMediaDetails(item) {
         } else if (type === 'album') {
             const decodedId = decodeURIComponent(id);
             const [artist, albumName] = decodedId.split('|||');
-            const res = await fetch(`${PROXY_URL}/api/lastfm?method=album.getinfo&artist=${encodeURIComponent(artist)}&album=${encodeURIComponent(albumName)}`).then(r => r.json());
+            const res = await fetch(`${PROXY_URL}/api/music?method=getAlbum&artist=${encodeURIComponent(artist)}&album=${encodeURIComponent(albumName)}`).then(r => r.json());
             return {
                 title: res.album?.name || albumName,
                 poster: res.album?.image?.[3]['#text'] || `https://placehold.co/500x500/1b2228/eb3486?text=${encodeURIComponent(albumName)}`

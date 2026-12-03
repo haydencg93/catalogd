@@ -15,7 +15,7 @@ The Diary relies on a hybrid data fetching approach, combining local backend dat
 * **OpenLibrary API:** Provides metadata and cover art for book entries using normalized library IDs.
 
 
-* **Last.fm API:** Supplies album covers, release years, and tracklists for music entries.
+* **MusicBrainz and Cover Art Archive:** Supply album covers, release years, and tracklists for music entries.
 
 
 * **YouTube oEmbed API:** Retrieves video titles and thumbnails for logged YouTube links.
@@ -60,7 +60,7 @@ To ensure high performance, the Diary loads items in chunks of 10 (`PAGE_SIZE = 
 
 ## Dynamic Statistics
 
-Above the diary table, a `.diary-stats` flex container displays real-time analytics based on the currently filtered view. As the user adjusts filters, `updateStatsDisplay()` recalculates the total logs, average rating, and counts for each media type. To accurately calculate the "Total Songs" listened to, the script asynchronously queries the Last.fm API to count the tracks on each full album logged, caching the results in `albumTrackCache` to prevent redundant API calls during subsequent filter changes.
+Above the diary table, a `.diary-stats` flex container displays real-time analytics based on the currently filtered view. As the user adjusts filters, `updateStatsDisplay()` recalculates the total logs, average rating, and counts for each media type. To accurately calculate the "Total Songs" listened to, the script asynchronously queries MusicBrainz to count the tracks on each full album logged, caching the results in `albumTrackCache` to prevent redundant API calls during subsequent filter changes.
 
 ## Responsive CSS Architecture
 

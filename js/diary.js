@@ -203,7 +203,7 @@ async function fetchAndFormatRow(log, config) {
             const decodedId = decodeURIComponent(log.media_id);
             const [artistName, albumName] = decodedId.split('|||');
             
-            const res = await fetch(`${PROXY_URL}/api/lastfm?method=album.getinfo&artist=${encodeURIComponent(artistName)}&album=${encodeURIComponent(albumName)}`).then(r => r.json());
+            const res = await fetch(`${PROXY_URL}/api/music?method=getAlbum&artist=${encodeURIComponent(artistName)}&album=${encodeURIComponent(albumName)}`).then(r => r.json());
             
             title = res.album?.name || 'Unknown Album';
             
@@ -481,7 +481,7 @@ async function updateStatsDisplay(config) {
                 try {
                     const decodedId = decodeURIComponent(log.media_id);
                     const [artistName, albumName] = decodedId.split('|||');
-                    const res = await fetch(`${PROXY_URL}/api/lastfm?method=album.getinfo&artist=${encodeURIComponent(artistName)}&album=${encodeURIComponent(albumName)}`).then(r => r.json());
+                    const res = await fetch(`${PROXY_URL}/api/music?method=getAlbum&artist=${encodeURIComponent(artistName)}&album=${encodeURIComponent(albumName)}`).then(r => r.json());
                     const trackCount = res.album?.tracks?.track?.length || 0;
                     albumTrackCache[log.media_id] = trackCount;
                     totalSongs += trackCount;

@@ -239,7 +239,7 @@ async function renderFilteredLists() {
                 } else if (item.media_type === 'album') {
                     const decodedId = decodeURIComponent(item.media_id);
                     const [artist, albumName] = decodedId.split('|||');
-                    const res = await fetch(`${PROXY_URL}/api/lastfm?method=album.getinfo&artist=${encodeURIComponent(artist)}&album=${encodeURIComponent(albumName)}`).then(r => r.json());
+                    const res = await fetch(`${PROXY_URL}/api/music?method=getAlbum&artist=${encodeURIComponent(artist)}&album=${encodeURIComponent(albumName)}`).then(r => r.json());
                     if (res.album?.image?.[3]['#text']) posterUrl = res.album.image[3]['#text'];
                 } else if (item.media_type === 'movie' || item.media_type === 'tv') {
                     const res = await fetch(`${PROXY_URL}/api/tmdb/${item.media_type}/${item.media_id}`).then(r => r.json());

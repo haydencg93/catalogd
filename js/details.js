@@ -124,7 +124,7 @@ async function initDetails() {
             const [artistName, albumName] = decodedId.split("|||");
 
             const res = await fetch(
-                `${PROXY_URL}/api/lastfm?method=album.getinfo&artist=${encodeURIComponent(artistName)}&album=${encodeURIComponent(albumName)}`,
+                `${PROXY_URL}/api/music?method=getAlbum&artist=${encodeURIComponent(artistName)}&album=${encodeURIComponent(albumName)}`,
             ).then((r) => r.json());
 
             if (res.error) {
@@ -136,7 +136,7 @@ async function initDetails() {
             const albumData = res.album;
 
             // 1. Determine the image first
-            let img = "https://via.placeholder.com/500x750?text=No+Cover";
+            let img = "https://placehold.co/500x750/1b2228/9ab?text=No+Cover";
             if (albumData.image && albumData.image.length > 3 && albumData.image[3]["#text"]) {
                 img = albumData.image[3]["#text"];
             }

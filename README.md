@@ -1,6 +1,6 @@
 # Catalogd
 
-Catalogd is a unified, comprehensive media tracking platform designed to cure decision paralysis and consolidate your digital footprint. Instead of scattering your logs across Letterboxd (Movies), Goodreads (Books), Trakt (TV), and Last.fm (Music), Catalogd centralizes your consumption history into a single, interconnected ecosystem powered by machine learning, API integrations, and highly customizable curation tools.
+Catalogd is a unified, comprehensive media tracking platform designed to cure decision paralysis and consolidate your digital footprint. Instead of scattering your logs across Letterboxd (Movies), Goodreads (Books), Trakt (TV), and ListenBrainz (Music), Catalogd centralizes your consumption history into a single, interconnected ecosystem powered by machine learning, API integrations, and highly customizable curation tools.
 
 ## How to Navigate & Use Catalogd
 
@@ -12,7 +12,7 @@ The platform thrives on data density. To get the most accurate AI recommendation
 
 - **Rate Honestly:** Catalogd supports half-star ratings. Use the full spectrum (0.5 to 5.0). The recommendation engine heavily weights 4.0+ star ratings to determine your "Vibe."
 - **Connect Your Services:** Navigate to your **Settings** and select the streaming services you actively subscribe to. This allows Catalogd to filter recommendations and the "Random Decider" so it only suggests media you can actually watch without renting or buying.
-- **Consolidate Your History:** Use the advanced CSV import tools to bring in your historical data from Letterboxd and Last.fm so your Catalogd diary reflects your true all-time consumption.
+- **Consolidate Your History:** Use the advanced CSV import tools to bring in your historical data from Letterboxd, or import recent listens and top releases from ListenBrainz.
 
 ### 2. Feature Guide: Using the Ecosystem
 
@@ -23,7 +23,7 @@ Catalogd features a modular design where different media types unlock different 
 - **Movies & YouTube:** Logged as single entities. YouTube entries require you to manually input the runtime since the API cannot fetch it.
 - **TV Shows:** You can log an _Entire Series_, a _Specific Season_, or a _Specific Episode_. **Warning:** Only "Entire Series" logs will count toward your overarching profile statistics (total shows watched). Use the Episode Tracker on a TV show's details page to check off episodes as you watch them.
 - **Books:** You can log an _Entire Book_, a _Specific Chapter_, or a _Specific Page_. OpenLibrary page counts can occasionally be inaccurate; if you notice a discrepancy, toggle the "Manual page count" switch on the book's details page to override the official count.
-- **Music:** Sync your Last.fm account in settings to bulk-import your scrobbles, or manually log _Entire Albums_ and _Specific Tracks_.
+- **Music:** Import recent listens or top releases from a public ListenBrainz account in settings, or manually log _Entire Albums_ and _Specific Tracks_. MusicBrainz supplies release metadata and the Cover Art Archive supplies artwork.
 
 #### Curation & Lists
 
@@ -87,7 +87,7 @@ This section provides a technical breakdown of Catalogd's background architectur
 |      SUPABASE BACKEND       |        |             EXTERNAL API SERVICES             |
 |  - PostgreSQL Tables        |        |  - TMDB API (Movies / TV / Cast / Providers)  |
 |  - Auth & Admin API         |        |  - OpenLibrary API (Books / Authors)          |
-|  - Edge Functions (Vectors) |        |  - Last.fm API (Music / Scrobbles / Albums)   |
+|  - Edge Functions (Vectors) |        |  - MusicBrainz / ListenBrainz (Music)         |
 |  - Queue Tables             |        |  - YouTube oEmbed API (Metadata)              |
 +--------------+--------------+        +-----------------------------------------------+
                |
@@ -245,7 +245,7 @@ await qdrant.upsert("movies", {
 
 - OpenLibrary: Parses `subjects` into theme tallies.
 
-- Last.fm: Calls `album.gettoptags` to extract musical descriptors.
+- MusicBrainz: Reads release-group tags to extract musical descriptors.
 
 4. Extracts the top 3 items from each tally.
 
@@ -283,7 +283,9 @@ await qdrant.upsert("movies", {
 | --------------- | --------------------------------------------------------------------------------------------------- | ------------------------------------------- | ------------------------------------------------------------- |
 | **TMDB**        | `/search/*`, `/discover/*`, `/{type}/{id}`, `/trending/*`, `/watch/providers`, `/aggregate_credits` | Proxy Header / Bearer Token (`TMDB_TOKEN`)  | Core metadata, watch providers, credit listings, and cast     |
 | **OpenLibrary** | `/search.json`, `/authors/{id}.json`, `/works/{id}.json`, `/trending/daily.json`                    | Public / Anonymous                          | Book metadata, page counts, author biographies, cover art     |
-| **Last.fm**     | `album.getinfo`, `album.search`, `artist.getinfo`, `tag.gettopalbums`, `album.gettoptags`           | Proxy API Key (`LASTFM_KEY`)                | Discographies, album tracks, play counts, music genres        |
+| **MusicBrainz** | `/ws/2/release`, `/ws/2/release-group`, `/ws/2/artist`                                             | Public API through the proxy                | Album search, release dates, tracklists, artist/release tags   |
+| **Cover Art Archive** | `/release/{MBID}`                                                                             | Public API                                  | Release cover artwork                                          |
+| **ListenBrainz**| `/1/user/{name}/listens`, `/1/stats/user/{name}/releases`, `/1/popularity/top-release-groups-for-artist/{MBID}` | Public API                       | Listen imports and music popularity                           |
 | **YouTube**     | [https://www.youtube.com/oembed](https://www.youtube.com/oembed)                                    | Public / Anonymous                          | Video title resolution, channel attribution, thumbnails       |
 | **TVMaze**      | `/shows/{id}/episodes`, `/lookup/shows`, `/shows/{id}/seasons`                                      | Public / Anonymous                          | TV episode air dates, episode summaries, guest star lists     |
 | **Wikipedia**   | `/api/rest_v1/page/summary/*`, `/w/api.php?action=parse`                                            | Public / Origin CORS                        | Character overviews, plot synopses, infobox summaries         |
@@ -291,6 +293,19 @@ await qdrant.upsert("movies", {
 | **TheTVDB**     | `/v4/lists/{id}/extended`, `/v4/movies/{id}/extended`, `/v4/series/{id}/extended`                   | Proxy Header / API Token                    | Franchise sagas, universe groupings, collection lists         |
 | **Openverse**   | `/v1/auth_tokens/token/`, `/v1/images/`                                                             | OAuth2 Bearer Token (`OPENVERSE_CLIENT_ID`) | Curated CC0 and Creative Commons background imagery for Vibes |
 | **Qdrant**      | Collection `movies` (`/collections/movies/points`)                                                  | API Key (`QDRANT_API_KEY`)                  | Stores vector points and serves Edge Function vector search   |
+
+### Music API deployment and database compatibility
+
+The music provider migration does not use a Last.fm-specific database table. Album logs continue to use the shared `media_logs` table with `media_type = 'album'`; existing `artist|||album` media IDs are retained for compatibility with diary, list, and artwork records. Before applying any database migration, verify the live `media_logs` constraints and row-level security policies accept album log inserts.
+
+The music endpoints run in `catalogd-proxy`. Deploy that Worker before publishing frontend changes, then verify the deployed build:
+
+```powershell
+cd catalogd-proxy
+npm run deploy
+```
+
+`https://catalogd-proxy.haydencg93.workers.dev/api/health` should return `ok: true` and identify MusicBrainz and ListenBrainz. Deployment applies the configured MusicBrainz and TMDB Durable Object migrations. TMDB requests are paced through a shared limiter; successful provider results are cached and may be served stale for up to 24 hours during upstream outages or rate limits. No Last.fm API key is required for music metadata or public ListenBrainz imports.
 
 # Catalogd Database & CI/CD Documentation
 
@@ -379,8 +394,6 @@ If you wish to fork or contribute to Catalogd, you must configure a robust envir
 - `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`: Required for admin-level database overrides.
 
 - `TMDB_TOKEN`: A Bearer token for accessing The Movie Database endpoints.
-
-- `LASTFM_KEY`: API Key for Last.fm track and tag lookups.
 
 - `QDRANT_URL` and `QDRANT_API_KEY`: Required for the machine learning vector database.
 

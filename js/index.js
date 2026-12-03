@@ -626,7 +626,7 @@ async function unifiedSearch(query) {
             bookData: [],
             authorData: [],
             users: [],
-            lastfmAlbums: [],
+            musicAlbums: [],
         };
         await fetchSearchData(query, filterValue, payload);
         if (requestId !== contentRequestId) return;
@@ -659,7 +659,7 @@ async function unifiedSearch(query) {
             ...processedAuthors,
             ...tmdbResults,
             ...payload.bookData,
-            ...payload.lastfmAlbums,
+            ...payload.musicAlbums,
         ];
 
         if (["movie", "tv"].includes(filterValue)) {
@@ -752,23 +752,23 @@ async function fetchSearchData(query, filterValue, payload) {
     if (["all", "album"].includes(filterValue)) {
         fetchPromises.push(
             contentFetch(
-                `${PROXY_URL}/api/lastfm?method=album.search&album=${encodeURIComponent(query)}`,
+                `${PROXY_URL}/api/music?method=searchAlbums&album=${encodeURIComponent(query)}`,
             )
                 .then((r) => r.json())
                 .then((res) => {
-                    if (res.results?.albummatches?.album) {
-                        payload.lastfmAlbums = res.results.albummatches.album.map((a) => ({
+                    if (res.albums) {
+                        payload.musicAlbums = res.albums.map((a) => ({
                             id: encodeURIComponent(`${a.artist}|||${a.name}`),
                             title: a.name,
                             type: "album",
                             image:
                                 a.image?.[3]?.["#text"] ||
-                                "https://via.placeholder.com/500x750?text=No+Image",
+                                "https://placehold.co/500x750/1b2228/9ab?text=No+Cover",
                             author: a.artist,
                         }));
                     }
                 })
-                .catch((err) => console.error("Last.fm search error:", err)),
+                .catch((err) => console.error("MusicBrainz search error:", err)),
         );
     }
     await Promise.all(fetchPromises);
@@ -883,12 +883,12 @@ async function fetchTrendingBooks(signal) {
 // Music Trending
 async function fetchTrendingAlbums(signal) {
     const res = await contentFetch(
-        `${PROXY_URL}/api/lastfm?method=tag.gettopalbums&tag=pop&limit=${INDEX_TRENDING_LIMIT}`,
+        `${PROXY_URL}/api/music?method=getTrendingAlbums&tag=pop&limit=${INDEX_TRENDING_LIMIT}`,
         { signal },
     );
     const data = await res.json();
-    return (data.albums.album || []).map((a) => {
-        let img = "https://via.placeholder.com/500x750?text=No+Image";
+    return (data.albums || []).map((a) => {
+        let img = "https://placehold.co/500x750/1b2228/9ab?text=No+Cover";
         if (a.image?.[3]?.["#text"]) img = a.image[3]["#text"];
         const compositeId = encodeURIComponent(`${a.artist.name}|||${a.name}`);
 
@@ -1190,7 +1190,7 @@ async function tallyAlbumVibe(logs, signal) {
         const decodedId = decodeURIComponent(log.media_id);
         const [artist, album] = decodedId.split("|||");
         return contentFetch(
-            `${PROXY_URL}/api/lastfm?method=album.getinfo&artist=${encodeURIComponent(artist)}&album=${encodeURIComponent(album)}`,
+            `${PROXY_URL}/api/music?method=getAlbum&artist=${encodeURIComponent(artist)}&album=${encodeURIComponent(album)}`,
             { signal },
         )
             .then((r) => r.json())

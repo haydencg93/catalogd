@@ -9,7 +9,7 @@ The List Details page integrates several tools to handle its dynamic interaction
 * **Supabase:** Serves as the backend for retrieving and updating list metadata (`media_lists`), list contents (`list_items`), and access permissions (`list_collaborators`).
 
 
-* **External Media APIs:** TMDB, OpenLibrary, Last.fm, and YouTube oEmbed APIs are queried simultaneously to power the "Add to List" search bar.
+* **External Media APIs:** TMDB, OpenLibrary, MusicBrainz, and YouTube oEmbed APIs are queried simultaneously to power the "Add to List" search bar.
 
 
 * **Sortable.js:** A lightweight JavaScript library loaded via CDN (`Sortable.min.js`) that provides fluid, touch-friendly drag-and-drop reordering for ranked and tiered lists.
@@ -34,7 +34,7 @@ When `list-details.js` loads, `initListDetails()` fetches the list metadata and 
 
 Authorized users can populate the list using two distinct methods located in the `#add-to-list-section`:
 
-1. **Unified Search Bar:** Typing into the search input triggers `setupSearch()`, which concurrently queries TMDB, OpenLibrary, and Last.fm. A Regex check intercepts YouTube URLs and queries the oEmbed API. Clicking a search result inserts a new record into the `list_items` table, automatically assigning it the next available rank or dropping it into the default "NS" (Not Sorted) tier.
+1. **Unified Search Bar:** Typing into the search input triggers `setupSearch()`, which concurrently queries TMDB, OpenLibrary, and MusicBrainz. A Regex check intercepts YouTube URLs and queries the oEmbed API. Clicking a search result inserts a new record into the `list_items` table, automatically assigning it the next available rank or dropping it into the default "NS" (Not Sorted) tier.
 
 
 2. **Custom Cards:** Clicking "+ Custom Card" opens `#custom-card-modal`, allowing users to manually define an item that doesn't exist in external databases. Users provide a Name, an optional Image URL, and a media Type. This item is flagged as `is_custom: true` in Supabase and renders alongside API-backed media.

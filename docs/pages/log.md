@@ -40,7 +40,7 @@ For books, the scope dropdown updates to "Entire Book", "Specific Chapter", or "
 
 For albums, the scope is updated to "Entire Album" or "Specific Track".
 
-* `setupAlbumDropdowns()` parses the Last.fm tracklist and calculates durations to format the dropdown options cleanly (e.g., `1. Track Name (3:45)`).
+* `setupAlbumDropdowns()` parses the MusicBrainz tracklist and calculates durations to format the dropdown options cleanly (e.g., `1. Track Name (3:45)`).
 
 
 * If a specific track is chosen, the `currentMediaRuntime` variable is updated to reflect only that track's duration.

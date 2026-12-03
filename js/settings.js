@@ -88,11 +88,11 @@ async function initSettings() {
         setVal('edit-discord', socials.discord || '');
         setVal('edit-apple-music', socials.apple_music || '');
         setVal('edit-spotify', socials.spotify || '');
-        setVal('lastfm-username-input', socials.lastfm_username || '');
-        setVal('display-lastfm-username', socials.lastfm_username || '');
-        setCheck('lastfm-show-profile', socials.show_lastfm === true);
-        const lastfmStatus = document.getElementById('lastfm-profile-status');
-        if (lastfmStatus) lastfmStatus.textContent = socials.show_lastfm === true ? 'Shown on profile' : 'Not shown on profile';
+        setVal('listenbrainz-username-input', socials.listenbrainz_username || '');
+        setVal('display-listenbrainz-username', socials.listenbrainz_username || '');
+        setCheck('listenbrainz-show-profile', socials.show_listenbrainz === true);
+        const listenBrainzStatus = document.getElementById('listenbrainz-profile-status');
+        if (listenBrainzStatus) listenBrainzStatus.textContent = socials.show_listenbrainz === true ? 'Shown on profile' : 'Not shown on profile';
 
         // Populate the link
         const currentPath = window.location.pathname;
@@ -527,7 +527,7 @@ function setupFavoritesSearch() {
                 fetch(`${PROXY_URL}/api/tmdb/search/movie?query=${encodeURIComponent(query)}`).then(r => r.json()),
                 fetch(`${PROXY_URL}/api/tmdb/search/tv?query=${encodeURIComponent(query)}`).then(r => r.json()),
                 fetch(`https://openlibrary.org/search.json?q=${encodeURIComponent(query)}&limit=5`).then(r => r.json()),
-                fetch(`${PROXY_URL}/api/lastfm?method=album.search&album=${encodeURIComponent(query)}`).then(r => r.json()).catch(() => null)
+                fetch(`${PROXY_URL}/api/music?method=searchAlbums&album=${encodeURIComponent(query)}`).then(r => r.json()).catch(() => null)
             ]);
 
             // Clear UI once before rendering new results
@@ -598,8 +598,8 @@ function setupFavoritesSearch() {
             });
 
             // --- ALBUMS ---
-            if (albumRes?.results?.albummatches?.album) {
-                for (const a of albumRes.results.albummatches.album.slice(0, 5)) {
+            if (albumRes?.albums) {
+                for (const a of albumRes.albums.slice(0, 5)) {
                     const compositeId = encodeURIComponent(`${a.artist}|||${a.name}`);
                     if (seenIds.has(compositeId)) continue;
                     seenIds.add(compositeId);
@@ -648,7 +648,7 @@ async function saveAllProfileData() {
     const discordVal = document.getElementById('edit-discord').value.trim();
     const appleMusicVal = document.getElementById('edit-apple-music').value.trim();
     const spotifyVal = document.getElementById('edit-spotify').value.trim();
-    const lastfmShowProfile = document.getElementById('lastfm-show-profile')?.checked ?? false;
+    const listenBrainzShowProfile = document.getElementById('listenbrainz-show-profile')?.checked ?? false;
 
     if (youtubeVal && !youtubeVal.startsWith('@')) youtubeVal = '@' + youtubeVal;
 
@@ -683,8 +683,8 @@ async function saveAllProfileData() {
         discord: discordVal,
         apple_music: appleMusicVal,
         spotify: spotifyVal,
-        lastfm_username: document.getElementById('lastfm-username-input').value.trim(),
-        show_lastfm: lastfmShowProfile
+        listenbrainz_username: document.getElementById('listenbrainz-username-input').value.trim(),
+        show_listenbrainz: listenBrainzShowProfile
     };
 
     const { error: profileError } = await supabaseClient
@@ -1520,12 +1520,12 @@ window.toggleServicePill = (pill, category) => {
     }
 };
 
-document.getElementById('start-lastfm-sync-btn').onclick = async () => {
-    const username = document.getElementById('lastfm-username-input').value.trim();
-    const syncType = document.getElementById('lastfm-sync-type').value;
-    const limit = document.getElementById('lastfm-sync-limit').value;
+document.getElementById('start-listenbrainz-sync-btn').onclick = async () => {
+    const username = document.getElementById('listenbrainz-username-input').value.trim();
+    const syncType = document.getElementById('listenbrainz-sync-type').value;
+    const limit = document.getElementById('listenbrainz-sync-limit').value;
     
-    if (!username) return alert("Please enter a Last.fm username.");
+    if (!username) return alert("Please enter a ListenBrainz username.");
 
     const { data: { user } } = await supabaseClient.auth.getUser();
     if (!user) return alert("Session lost. Please log in again.");
@@ -1534,8 +1534,8 @@ document.getElementById('start-lastfm-sync-btn').onclick = async () => {
     await supabaseClient.from('profiles').update({
         socials: {
             ...(profile?.socials || {}),
-            lastfm_username: username,
-            show_lastfm: document.getElementById('lastfm-show-profile')?.checked ?? false
+            listenbrainz_username: username,
+            show_listenbrainz: document.getElementById('listenbrainz-show-profile')?.checked ?? false
         }
     }).eq('id', user.id);
 
@@ -1548,14 +1548,14 @@ document.getElementById('start-lastfm-sync-btn').onclick = async () => {
     document.getElementById('import-log-container').style.display = 'block';
     logList.innerHTML = '';
     progressBar.style.width = '10%';
-    progressText.textContent = `Fetching data from Last.fm for @${username}...`;
+    progressText.textContent = `Fetching data from ListenBrainz for @${username}...`;
 
     try {
         let url = '';
         if (syncType === 'top') {
-            url = `${PROXY_URL}/api/lastfm?method=user.gettopalbums&user=${encodeURIComponent(username)}&limit=${limit}`;
+            url = `${PROXY_URL}/api/listenbrainz?method=getTopReleases&user=${encodeURIComponent(username)}&limit=${limit}`;
         } else {
-            url = `${PROXY_URL}/api/lastfm?method=user.getrecenttracks&user=${encodeURIComponent(username)}&limit=${limit}`;
+            url = `${PROXY_URL}/api/listenbrainz?method=getRecentListens&user=${encodeURIComponent(username)}&limit=${limit}`;
         }
 
         const res = await fetch(url).then(r => r.json());
@@ -1564,24 +1564,24 @@ document.getElementById('start-lastfm-sync-btn').onclick = async () => {
         let itemsToProcess = [];
 
         // 1. Parse based on type
-        if (syncType === 'top' && res.topalbums && res.topalbums.album) {
-            itemsToProcess = res.topalbums.album.map(a => ({
-                artist: a.artist.name,
+        if (syncType === 'top' && res.releases) {
+            itemsToProcess = res.releases.map(a => ({
+                artist: a.artist,
                 name: a.name, // Album Name
                 image: a.image?.[3]?.['#text'] || '',
                 isTrack: false
             }));
-        } else if (syncType === 'recent' && res.recenttracks && res.recenttracks.track) {
+        } else if (syncType === 'recent' && res.listens) {
             // Map directly to individual tracks!
-            const rawTracks = res.recenttracks.track.slice(0, parseInt(limit));
+            const rawTracks = res.listens.slice(0, parseInt(limit));
             
             rawTracks.forEach(t => {
-                const albumName = t.album['#text'];
-                const artistName = t.artist['#text'];
-                const trackName = t.name;
+                const albumName = t.release;
+                const artistName = t.artist;
+                const trackName = t.track;
                 
-                // Catalogd requires an album to group the track under. 
-                // If Last.fm doesn't have an album for the scrobble, we must skip it.
+                // Catalogd requires an album to group the track under.
+                // Skip ListenBrainz listens that have no release name.
                 if (albumName) {
                     itemsToProcess.push({
                         isTrack: true,
@@ -1648,7 +1648,7 @@ document.getElementById('start-lastfm-sync-btn').onclick = async () => {
     } catch (err) {
         console.error(err);
         progressText.textContent = "Error during sync.";
-        alert("Failed to sync Last.fm: " + err.message);
+        alert("Failed to import ListenBrainz history: " + err.message);
     }
 };
 
@@ -1695,7 +1695,7 @@ document.getElementById('save-bulk-logs-btn').onclick = async () => {
 
         if (isTrack) {
             try {
-                const albumRes = await fetch(`${PROXY_URL}/api/lastfm?method=album.getinfo&artist=${encodeURIComponent(artist)}&album=${encodeURIComponent(album)}`).then(r => r.json());
+                const albumRes = await fetch(`${PROXY_URL}/api/music?method=getAlbum&artist=${encodeURIComponent(artist)}&album=${encodeURIComponent(album)}`).then(r => r.json());
                 
                 if (albumRes.album && albumRes.album.tracks && albumRes.album.tracks.track) {
                     const trackList = Array.isArray(albumRes.album.tracks.track) ? albumRes.album.tracks.track : [albumRes.album.tracks.track];

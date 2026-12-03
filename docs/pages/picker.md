@@ -12,7 +12,7 @@ The Random Decider relies on a blend of client-side randomization and backend da
 * **TMDB API:** Supplies candidate pools for movies, TV shows, and anime, while providing crucial `watch/providers` data to filter out inaccessible titles.
 
 
-* **OpenLibrary & Last.fm APIs:** Used to fetch fallback or list-specific candidates for books and music.
+* **OpenLibrary & MusicBrainz APIs:** Used to fetch fallback or list-specific candidates for books and music.
 
 
 * **Vanilla JavaScript:** Executes the randomization logic, array shuffling, and sequential API fetching required to validate winners.

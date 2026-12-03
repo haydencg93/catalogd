@@ -9,7 +9,7 @@ The Watchlist functions primarily through a combination of asynchronous API call
 * **Supabase:** Serves as the primary data store, querying the `user_watchlist`, `profiles`, and `custom_imgs` tables.
 
 
-* **External Media APIs:** To render the visual grid, the application queries TMDB (movies/TV), OpenLibrary (books), Last.fm (music), and YouTube oEmbed (videos) to hydrate basic database records with full poster images and titles.
+* **External Media APIs:** To render the visual grid, the application queries TMDB (movies/TV), OpenLibrary (books), MusicBrainz and Cover Art Archive (music), and YouTube oEmbed (videos) to hydrate basic database records with full poster images and titles.
 
 
 

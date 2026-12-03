@@ -17,12 +17,27 @@ const supabase = createClient(
 );
 
 const TMDB_TOKEN = process.env.TMDB_TOKEN;
-const LASTFM_KEY = process.env.LASTFM_KEY;
 
 const OPENVERSE_CLIENT_ID = process.env.OPENVERSE_CLIENT_ID;
 const OPENVERSE_CLIENT_SECRET = process.env.OPENVERSE_CLIENT_SECRET;
 
 const delay = ms => new Promise(res => setTimeout(res, ms));
+let lastMusicBrainzRequestAt = 0;
+
+async function fetchMusicBrainzJson(url) {
+    const wait = Math.max(0, 1000 - (Date.now() - lastMusicBrainzRequestAt));
+    if (wait) await delay(wait);
+    lastMusicBrainzRequestAt = Date.now();
+
+    const response = await fetch(url, {
+        headers: {
+            Accept: 'application/json',
+            'User-Agent': 'Catalogd/1.0 (https://github.com/haydencg93/catalogd)'
+        }
+    });
+    if (!response.ok) throw new Error(`MusicBrainz returned ${response.status}`);
+    return response.json();
+}
 
 // --- VIBE LOGIC (Mirrors update_vibes.js) ---
 
@@ -213,33 +228,26 @@ async function processBookItem(log, label, itemLabel, themeTally) {
 }
 
 async function processAlbumItem(log, label, itemLabel, themeTally) {
-    console.log(`${label} — fetching Last.fm tags for ${itemLabel}`);
+    console.log(`${label} — fetching MusicBrainz tags for ${itemLabel}`);
     try {
-        if (!LASTFM_KEY) console.error(`[I] LASTFM_KEY is missing or undefined!`);
         const [artist, album] = decodeURIComponent(log.media_id).split('|||');
 
         if (artist && album) {
-            const tagsRes = await fetch(`https://ws.audioscrobbler.com/2.0/?method=album.gettoptags&artist=${encodeURIComponent(artist)}&album=${encodeURIComponent(album)}&api_key=${LASTFM_KEY}&format=json`)
-                .then(r => r.json());
-
-            if (tagsRes.error) console.error(`[E] Last.fm Error for ${itemLabel}:`, tagsRes.message);
-
-            const rawTags = tagsRes.toptags?.tag;
-            let tags = [];
-            if (Array.isArray(rawTags)) {
-                tags = rawTags;
-            } else if (rawTags) {
-                tags = [rawTags];
+            const query = encodeURIComponent(`release:"${album}" AND artist:"${artist}"`);
+            const search = await fetchMusicBrainzJson(`https://musicbrainz.org/ws/2/release-group/?query=${query}&fmt=json&limit=1`);
+            const releaseGroup = search['release-groups']?.[0];
+            if (releaseGroup) {
+                const tagsData = await fetchMusicBrainzJson(`https://musicbrainz.org/ws/2/release-group/${releaseGroup.id}?inc=tags&fmt=json`);
+                (tagsData.tags || []).slice(0, 5).forEach(tag => {
+                    themeTally[tag.name] = (themeTally[tag.name] || 0) + 1;
+                });
             }
-
-            tags.slice(0, 5).forEach(t => { themeTally[t.name] = (themeTally[t.name] || 0) + 1; });
         } else {
             console.warn(`${label} — could not parse artist/album for ${itemLabel}`);
         }
     } catch(e) {
-        console.warn(`${label} — Last.fm lookup failed for ${itemLabel}: ${e.message}`);
+        console.warn(`${label} — MusicBrainz lookup failed for ${itemLabel}: ${e.message}`);
     }
-    await delay(250);
 }
 
 async function tallyUserLogs(targetLogs, label, tallies) {

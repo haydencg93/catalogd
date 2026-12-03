@@ -3,5 +3,27 @@
   "name": "catalogd-proxy",
   "main": "src/index.js",
   "compatibility_date": "2024-09-23",
-  "workers_dev": true
+  "workers_dev": true,
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "MUSICBRAINZ_LIMITER",
+        "class_name": "MusicBrainzRateLimiter"
+      },
+      {
+        "name": "TMDB_LIMITER",
+        "class_name": "TMDBRateLimiter"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": ["MusicBrainzRateLimiter"]
+    },
+    {
+      "tag": "v2",
+      "new_sqlite_classes": ["TMDBRateLimiter"]
+    }
+  ]
 }

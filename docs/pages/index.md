@@ -15,7 +15,7 @@ The Index page orchestrates multiple external APIs alongside a proprietary backe
 * **OpenLibrary API:** Fetches trending books and executes book and author search queries.
 
 
-* **Last.fm API:** Provides trending albums and executes music search queries.
+* **MusicBrainz and ListenBrainz APIs:** Provide album search and music popularity data.
 
 
 * **YouTube API (oEmbed & Regex):** Allows users to search for YouTube videos directly by pasting a URL.
@@ -49,7 +49,7 @@ When the user hits "Enter" or types in the box, `unifiedSearch(query)` executes.
 2. **YouTube Detection:** A Regex pattern intercepts the query to check if it's a valid YouTube URL. If matched, it immediately routes the user to the details page for that video.
 
 
-3. **Parallel Fetching:** The `fetchSearchData()` function fires multiple API requests concurrently using `Promise.all()`. Depending on the selected filter, it may hit TMDB, OpenLibrary, Last.fm, and the Supabase `profiles` table simultaneously.
+3. **Parallel Fetching:** The `fetchSearchData()` function fires multiple API requests concurrently using `Promise.all()`. Depending on the selected filter, it may hit TMDB, OpenLibrary, MusicBrainz, and the Supabase `profiles` table simultaneously.
 
 
 4. **Sorting & Deduplication:** The combined results are sorted locally via `sortSearchResults()`, prioritizing exact matches and items that start with the query string. Authors and Cast Members are deduplicated using a `Set` to prevent overlapping names from cluttering the grid.

@@ -110,7 +110,7 @@ async function initLog() {
     } else if (type === 'album') {
         const decodedId = decodeURIComponent(id);
         const [artistName, albumName] = decodedId.split('|||');
-        const res = await fetch(`${PROXY_URL}/api/lastfm?method=album.getinfo&artist=${encodeURIComponent(artistName)}&album=${encodeURIComponent(albumName)}`).then(r => r.json());
+        const res = await fetch(`${PROXY_URL}/api/music?method=getAlbum&artist=${encodeURIComponent(artistName)}&album=${encodeURIComponent(albumName)}`).then(r => r.json());
         
         document.getElementById('media-title').textContent = res.album.name;
 

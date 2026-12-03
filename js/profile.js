@@ -467,12 +467,12 @@ async function initProfile() {
                 socials.spotify,
                 `https://open.spotify.com/user/${encodeURIComponent(socials.spotify || "")}`,
             );
-            if (socials.show_lastfm && socials.lastfm_username) {
+            if (socials.show_listenbrainz && socials.listenbrainz_username) {
                 appendSocialLink(
                     socialsContainer,
-                    "Last.fm",
-                    socials.lastfm_username,
-                    `https://last.fm/user/${encodeURIComponent(socials.lastfm_username)}`,
+                    "ListenBrainz",
+                    socials.listenbrainz_username,
+                    `https://listenbrainz.org/user/${encodeURIComponent(socials.listenbrainz_username)}`,
                 );
             }
 
@@ -702,7 +702,7 @@ async function renderStatusItems(items, gridId) {
                 title = albumName;
                 try {
                     const res = await fetch(
-                        `${PROXY_URL}/api/lastfm?method=album.getinfo&artist=${encodeURIComponent(artist)}&album=${encodeURIComponent(albumName)}`,
+                        `${PROXY_URL}/api/music?method=getAlbum&artist=${encodeURIComponent(artist)}&album=${encodeURIComponent(albumName)}`,
                     ).then((r) => r.json());
                     image =
                         res.album?.image?.[3]["#text"] ||
@@ -1037,7 +1037,7 @@ async function renderRecent(logs) {
                     title = albumName;
                     try {
                         const res = await fetch(
-                            `${PROXY_URL}/api/lastfm?method=album.getinfo&artist=${encodeURIComponent(artist)}&album=${encodeURIComponent(albumName)}`,
+                            `${PROXY_URL}/api/music?method=getAlbum&artist=${encodeURIComponent(artist)}&album=${encodeURIComponent(albumName)}`,
                         ).then((r) => r.json());
                         image =
                             res.album?.image?.[3]["#text"] ||
@@ -1214,7 +1214,7 @@ async function renderLibrary(items) {
 
                     try {
                         const res = await fetch(
-                            `${PROXY_URL}/api/lastfm?method=album.getinfo&artist=${encodeURIComponent(artist)}&album=${encodeURIComponent(albumName)}`,
+                            `${PROXY_URL}/api/music?method=getAlbum&artist=${encodeURIComponent(artist)}&album=${encodeURIComponent(albumName)}`,
                         ).then((r) => r.json());
                         image =
                             res.album?.image?.[3]["#text"] ||
@@ -1601,7 +1601,7 @@ window.openTagDetails = async (tag) => {
                         title = albumName;
                         try {
                             const res = await fetch(
-                                `${PROXY_URL}/api/lastfm?method=album.getinfo&artist=${encodeURIComponent(artist)}&album=${encodeURIComponent(albumName)}`,
+                                `${PROXY_URL}/api/music?method=getAlbum&artist=${encodeURIComponent(artist)}&album=${encodeURIComponent(albumName)}`,
                             ).then((r) => r.json());
                             image =
                                 res.album?.image?.[3]["#text"] ||
@@ -1807,7 +1807,7 @@ window.filterRevisit = async (type) => {
                     } else if (item.media_type === "album") {
                         const [artist, albumName] = decodeURIComponent(item.media_id).split("|||");
                         const res = await fetch(
-                            `${PROXY_URL}/api/lastfm?method=album.getinfo&artist=${encodeURIComponent(artist)}&album=${encodeURIComponent(albumName)}`,
+                            `${PROXY_URL}/api/music?method=getAlbum&artist=${encodeURIComponent(artist)}&album=${encodeURIComponent(albumName)}`,
                         )
                             .then((r) => r.json())
                             .catch(() => ({}));

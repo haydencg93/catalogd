@@ -128,9 +128,9 @@ async function renderWatchlist(items) {
                     const [artist, albumName] = decodedId.split('|||');
                     title = albumName;
                     
-                    // Fetch from Last.fm dynamically!
+                    // Fetch music metadata dynamically.
                     try {
-                        const res = await fetch(`${PROXY_URL}/api/lastfm?method=album.getinfo&artist=${encodeURIComponent(artist)}&album=${encodeURIComponent(albumName)}`).then(r => r.json());
+                        const res = await fetch(`${PROXY_URL}/api/music?method=getAlbum&artist=${encodeURIComponent(artist)}&album=${encodeURIComponent(albumName)}`).then(r => r.json());
                         image = res.album?.image?.[3]['#text'] || `https://placehold.co/500x500/1b2228/eb3486?text=${encodeURIComponent(albumName)}`;
                     } catch (e) {
                         image = `https://placehold.co/500x500/1b2228/eb3486?text=${encodeURIComponent(albumName)}`;

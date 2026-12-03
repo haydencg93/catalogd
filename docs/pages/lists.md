@@ -32,7 +32,7 @@ To protect user privacy, if a visitor is viewing the page, the application filte
 
 The `renderFilteredLists()` function renders the array of lists into the `#lists-container` based on the active tab ('owned', 'shared', or 'tier').
 
-For each list card, the script iterates through the three nested items it fetched earlier. It fires asynchronous requests to TMDB, OpenLibrary, or Last.fm to fetch the poster URLs for those items. Like other pages in Catalogd, it cross-references the `customImgsMap` to apply user-uploaded artwork overrides.
+For each list card, the script iterates through the three nested items it fetched earlier. It fires asynchronous requests to TMDB, OpenLibrary, or MusicBrainz to fetch the poster URLs for those items. Like other pages in Catalogd, it cross-references the `customImgsMap` to apply user-uploaded artwork overrides.
 
 These posters are rendered inside a `.list-poster-preview` container. The CSS utilizes a negative left margin (`margin-left: -40px`) on subsequent images within this flexbox to create an overlapping "stack" effect, visually communicating that the card represents a collection. Badges (e.g., "Shared", "Tiered", "Private") are dynamically appended to the card based on the list's boolean flags.
 

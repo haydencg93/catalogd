@@ -314,11 +314,10 @@ async function initPersonPage(id) {
 // ARTIST PAGE LOGIC
 async function initArtistPage(name) {
     try {
-        const infoRes = await fetch(`${PROXY_URL}/api/lastfm?method=artist.getinfo&artist=${encodeURIComponent(name)}`).then(r => r.json());
-        const albumsRes = await fetch(`${PROXY_URL}/api/lastfm?method=artist.gettopalbums&artist=${encodeURIComponent(name)}&limit=50`).then(r => r.json());
-
+        const infoRes = await fetch(`${PROXY_URL}/api/music?method=getArtist&artist=${encodeURIComponent(name)}`).then(r => r.json());
         const artist = infoRes.artist;
-        const albums = albumsRes.topalbums?.album || [];
+        const albumsRes = await fetch(`${PROXY_URL}/api/music?method=getPopularArtistAlbums&artist=${encodeURIComponent(name)}&artistId=${encodeURIComponent(artist.mbid)}&limit=50`).then(r => r.json());
+        const albums = albumsRes.albums || [];
 
         document.getElementById('person-name').textContent = artist.name;
         
@@ -337,6 +336,7 @@ async function initArtistPage(name) {
         await setupPersonImage(encodeURIComponent(artist.name), 'artist', defaultImg, artist.name);
         setupFollowBtn(encodeURIComponent(artist.name), artist.name, 'artist', defaultImg, null, null);
 
+        const albumPlaceholder = `data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI0MCIgaGVpZ2h0PSI2MCIgdmlld0JveD0iMCAwIDQwIDYwIj48cmVjdCB3aWR0aD0iNDAiIGhlaWdodD0iNjAiIGZpbGw9IiMxYjIyMjgiLz48Y2lyY2xlIGN4PSIyMCIgY3k9IjMwIiByPSIxMiIgc3Ryb2tlPSIjOWFiIiBzdHJva2Utd2lkdGg9IjIiIGZpbGw9Im5vbmUiLz48Y2lyY2xlIGN4PSIyMCIgY3k9IjMwIiByPSI0IiBmaWxsPSIjOWFiIi8+PC9zdmc+`;
         const knownFor = albums.slice(0, 4);
         if (knownFor.length > 0) {
             const knownForHtml = `
@@ -344,7 +344,7 @@ async function initArtistPage(name) {
                     <h3>Top Albums</h3>
                     <div class="known-for-grid">
                         ${knownFor.map(item => {
-                            let img = 'https://via.placeholder.com/500x750?text=No+Cover';
+                            let img = albumPlaceholder;
                             if (item.image && item.image.length > 3 && item.image[3]['#text']) img = item.image[3]['#text'];
                             const compositeId = encodeURIComponent(`${artist.name}|||${item.name}`);
                             return `
@@ -371,8 +371,6 @@ async function initArtistPage(name) {
         const list = document.getElementById('film-list');
         list.innerHTML = '';
         
-        const albumPlaceholder = `data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI0MCIgaGVpZ2h0PSI2MCIgdmlld0JveD0iMCAwIDQwIDYwIj48cmVjdCB3aWR0aD0iNDAiIGhlaWdodD0iNjAiIGZpbGw9IiMxYjIyMjgiLz48Y2lyY2xlIGN4PSIyMCIgY3k9IjMwIiByPSIxMiIgc3Ryb2tlPSIjOWFiIiBzdHJva2Utd2lkdGg9IjIiIGZpbGw9Im5vbmUiLz48Y2lyY2xlIGN4PSIyMCIgY3k9IjMwIiByPSI0IiBmaWxsPSIjOWFiIi8+PC9zdmc+`;
-
         albums.forEach(item => {
             let img = albumPlaceholder;
             if (item.image && item.image.length > 1 && item.image[1]['#text']) img = item.image[1]['#text']; 
@@ -396,7 +394,7 @@ async function initArtistPage(name) {
         });
 
     } catch (err) {
-        console.error("Error loading Last.fm Artist:", err);
+        console.error("Error loading MusicBrainz artist:", err);
         document.getElementById('person-name').textContent = "Artist Not Found";
     }
 }

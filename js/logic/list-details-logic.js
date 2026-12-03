@@ -16,7 +16,7 @@ export function processSearchResults(tmdb, books, albums, isTiered) {
         }
     });
 
-    (albums?.results?.albummatches?.album || []).slice(0, 3).forEach(a => {
+    (albums?.albums || []).slice(0, 3).forEach(a => {
         const compositeId = encodeURIComponent(`${a.artist}|||${a.name}`);
         if (!seenIds.has(compositeId)) {
             seenIds.add(compositeId);

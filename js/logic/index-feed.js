@@ -4,6 +4,7 @@ import { calculateWeight, evaluateProviderAvailability } from "./index-logic.js"
 
 export const INDEX_TRENDING_LIMIT = 20;
 export const INDEX_FOR_YOU_LIMIT = 12;
+const INDEX_FOR_YOU_DETAIL_LIMIT = 36;
 
 const tmdbTypes = ["movie", "tv"];
 
@@ -138,8 +139,8 @@ async function safeJson(url, signal) {
 async function batches(items, fn) {
     const output = [];
 
-    for (let i = 0; i < items.length; i += 6) {
-        output.push(...(await Promise.all(items.slice(i, i + 6).map(fn))));
+    for (let i = 0; i < items.length; i += 4) {
+        output.push(...(await Promise.all(items.slice(i, i + 4).map(fn))));
     }
 
     return output;
@@ -652,15 +653,15 @@ export async function fetchIndexForYou(client, userId, proxy, scope, providerIds
             }
         }
 
-        const candidates = [...raw.values()].sort(
-            (a, b) => (b.popularity || 0) - (a.popularity || 0),
-        );
+        const candidates = [...raw.values()]
+            .sort((a, b) => (b.popularity || 0) - (a.popularity || 0))
+            .slice(0, INDEX_FOR_YOU_DETAIL_LIMIT);
 
         const ranked = [];
 
-        for (let i = 0; i < candidates.length; i += 6) {
+        for (let i = 0; i < candidates.length; i += 4) {
             const details = await batches(
-                candidates.slice(i, i + 6),
+                candidates.slice(i, i + 4),
 
                 (item) => detail(proxy, type, item.id, signal, "keywords,watch/providers"),
             );
