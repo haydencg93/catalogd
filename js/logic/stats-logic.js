@@ -1,3 +1,5 @@
+import { matchesMediaFilter } from '../core/media.js';
+
 export function getSafeDate(log) {
     let d = log.watched_on || log.created_at;
     if (d && d.length === 10) d += "T12:00:00"; 
@@ -40,7 +42,11 @@ export function checkIsOngoing(depth, period, now) {
 
 export function filterStatsData(logs, filter, depth, period) {
     return logs.filter(log => {
-        if (filter !== 'all' && log.media_type !== filter) return false;
+        if (filter === 'anime') {
+            if (!matchesMediaFilter(log, 'anime')) return false;
+        } else if (filter !== 'all' && log.media_type !== filter) {
+            return false;
+        }
 
         const date = getSafeDate(log);
         

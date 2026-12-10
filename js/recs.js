@@ -7,6 +7,11 @@ import {
     validateVibeInput,
     evaluateStreamingAvailability
 } from './logic/recs-logic.js';
+import {
+    classifyTMDBItems,
+    getMediaBadgeClass,
+    getMediaBadgeLabel
+} from './core/media.js';
 
 // Load configuration and initialize Supabase client
 let configData = null;
@@ -98,18 +103,28 @@ function setupLiveSearch() {
                 return div;
             };
 
-            // Populate Movies
-            (movieRes.results || []).slice(0, 3).forEach(item => {
+            // Populate Movies (Anime is labelled but keeps the movie storage type)
+            const movieItems = await classifyTMDBItems(
+                (movieRes.results || []).slice(0, 3),
+                PROXY_URL,
+                'movie'
+            );
+            movieItems.forEach(item => {
                 const year = item.release_date ? ` (${item.release_date.split('-')[0]})` : "";
                 const img = item.poster_path ? `https://image.tmdb.org/t/p/w92${item.poster_path}` : 'https://placehold.co/92x138/1b2228/9ab?text=No+Image';
-                searchResults.appendChild(createSearchRow(item.id, item.title, year, 'movie', img, "Movie"));
+                searchResults.appendChild(createSearchRow(item.id, item.title, year, 'movie', img, item.is_anime === true ? "Anime" : "Movie"));
             });
 
-            // Populate TV
-            (tvRes.results || []).slice(0, 3).forEach(item => {
+            // Populate TV (Anime is labelled but keeps the tv storage type)
+            const tvItems = await classifyTMDBItems(
+                (tvRes.results || []).slice(0, 3),
+                PROXY_URL,
+                'tv'
+            );
+            tvItems.forEach(item => {
                 const year = item.first_air_date ? ` (${item.first_air_date.split('-')[0]})` : "";
                 const img = item.poster_path ? `https://image.tmdb.org/t/p/w92${item.poster_path}` : 'https://placehold.co/92x138/1b2228/9ab?text=No+Image';
-                searchResults.appendChild(createSearchRow(item.id, item.name, year, 'tv', img, "TV Show"));
+                searchResults.appendChild(createSearchRow(item.id, item.name, year, 'tv', img, item.is_anime === true ? "Anime" : "TV Show"));
             });
 
             // Populate Books
@@ -304,12 +319,13 @@ async function renderRecommendations(recs) {
 
         const shortOverview = rec.overview ? rec.overview.substring(0, 130) + '...' : 'No overview available.';
         const fallbackPoster = 'https://placehold.co/120x180/1b2228/9ab?text=No+Poster';
+        const badgeItem = { media_type: rec.media_type, is_anime: rec.is_anime };
 
         card.innerHTML = `
             <img class="rec-poster" src="${posterUrl || fallbackPoster}" alt="Poster">
             <div class="rec-info">
                 <div style="display: flex; justify-content: space-between; align-items: flex-start;">
-                    <span class="badge badge-${rec.media_type}">${rec.media_type}</span>
+                    <span class="${getMediaBadgeClass(badgeItem)}">${getMediaBadgeLabel(badgeItem)}</span>
                     <span class="match-score">${rec.match_percentage}% Match</span>
                 </div>
                 <div class="title" style="font-size: 1.15rem; margin-top: 8px; font-weight: bold; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;">${rec.title}</div>

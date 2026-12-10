@@ -179,13 +179,14 @@ async function queueStatsForUpdate() {
 
         if (existingRow) {
             // Update existing row
-            await supabaseClient
+            const { error: updateError } = await supabaseClient
                 .from('user_stats')
                 .update({ needs_update: true })
                 .eq('id', existingRow.id);
+            if (updateError) throw updateError;
         } else {
             // Insert a new tracking row
-            await supabaseClient
+            const { error: insertError } = await supabaseClient
                 .from('user_stats')
                 .insert({
                     user_id: currentUser.id,
@@ -195,6 +196,7 @@ async function queueStatsForUpdate() {
                     heavy_stats: {},
                     needs_update: true
                 });
+            if (insertError) throw insertError;
         }
         return true;
     } catch (err) {
@@ -296,6 +298,15 @@ function renderBasicStats(logs) {
         html += `<div class="stats-box"><div class="stats-box-value">${stats.totalShows}</div><div class="stats-box-label">Complete Shows</div></div>`;
         html += `<div class="stats-box"><div class="stats-box-value">${stats.totalTvSeasons}</div><div class="stats-box-label">Total Seasons</div></div>`;
         html += `<div class="stats-box"><div class="stats-box-value">${stats.totalTvEpisodes}</div><div class="stats-box-label">Total Episodes</div></div>`;
+        html += `<div class="stats-box"><div class="stats-box-value">${stats.hoursWatched}</div><div class="stats-box-label">Hours</div></div>`;
+    } else if (currentFilter === 'anime') {
+        const isEntireSeriesLog = log =>
+            log.log_level === 'entire' || (!log.season_number && !log.episode_number);
+        const animeMovies = logs.filter(log => log.media_type === 'movie').length;
+        const animeSeries = logs.filter(log => log.media_type === 'tv' && isEntireSeriesLog(log)).length;
+
+        html += `<div class="stats-box"><div class="stats-box-value">${animeMovies}</div><div class="stats-box-label">Anime Movies</div></div>`;
+        html += `<div class="stats-box"><div class="stats-box-value">${animeSeries}</div><div class="stats-box-label">Anime Series</div></div>`;
         html += `<div class="stats-box"><div class="stats-box-value">${stats.hoursWatched}</div><div class="stats-box-label">Hours</div></div>`;
     } else if (currentFilter === 'all') {
         html += `<div class="stats-box"><div class="stats-box-value">${stats.hoursWatched}</div><div class="stats-box-label">Hours</div></div>`;
@@ -514,7 +525,10 @@ function renderMilestones(logs) {
 
     // Determine thresholds based on depth
     let thresholds = {};
-    if (currentDepth === 'all-time') {
+    if (currentFilter === 'anime') {
+        const animeThresholds = { 'all-time': 1000, 'by-year': 50, 'by-season': 15 };
+        thresholds = { anime: animeThresholds[currentDepth] || 1000 };
+    } else if (currentDepth === 'all-time') {
         thresholds = { movie: 1000, tv: 100, book: 10, album: 100, youtube: 1000 };
     } else if (currentDepth === 'by-year') {
         thresholds = { movie: 50, tv: 10, book: 5, album: 10, youtube: 100 };
@@ -522,14 +536,14 @@ function renderMilestones(logs) {
         thresholds = { movie: 15, tv: 5, book: 1, album: 5, youtube: 50 };
     }
 
-    const typeCounts = { movie: 0, tv: 0, book: 0, album: 0, youtube: 0 };
+    const typeCounts = { movie: 0, tv: 0, anime: 0, book: 0, album: 0, youtube: 0 };
     const hitMilestones = [];
 
     // Ensure logs are chronological for accurate milestone hitting
     const sorted = [...logs].sort((a, b) => getSafeDate(a) - getSafeDate(b));
 
     sorted.forEach(log => {
-        const type = log.media_type;
+        const type = currentFilter === 'anime' ? 'anime' : log.media_type;
         if (typeCounts[type] !== undefined) {
             typeCounts[type]++;
             const threshold = thresholds[type];

@@ -65,6 +65,12 @@ export const MEDIA_BADGE_LABELS = Object.freeze({
 // ANIME CLASSIFICATION
 // ==================================================
 
+export const ANIME_GENRE_ID = 16;
+
+export const ANIME_ORIGIN_COUNTRY = "JP";
+
+export const ANIME_LANGUAGE = "ja";
+
 /**
  * true  = confirmed anime
  * false = confirmed non-anime
@@ -106,8 +112,8 @@ export function getAnimeClassification(item) {
     }
 
     const isAnimation =
-        (genres || []).some((genre) => Number(genre?.id) === 16) ||
-        (genreIds || []).some((id) => Number(id) === 16);
+        (genres || []).some((genre) => Number(genre?.id) === ANIME_GENRE_ID) ||
+        (genreIds || []).some((id) => Number(id) === ANIME_GENRE_ID);
 
     if (!isAnimation) {
         return false;
@@ -124,7 +130,7 @@ export function getAnimeClassification(item) {
         return null;
     }
 
-    return originCountries.includes("JP") || item.original_language === "ja";
+    return originCountries.includes(ANIME_ORIGIN_COUNTRY) || item.original_language === ANIME_LANGUAGE;
 }
 
 // ==================================================
@@ -201,8 +207,8 @@ export async function classifyTMDBItems(items, proxyUrl, fallbackType = "") {
                 });
 
                 const isAnimation =
-                    (item.genre_ids || []).some((id) => Number(id) === 16) ||
-                    (item.genres || []).some((genre) => Number(genre.id) === 16);
+                    (item.genre_ids || []).some((id) => Number(id) === ANIME_GENRE_ID) ||
+                    (item.genres || []).some((genre) => Number(genre.id) === ANIME_GENRE_ID);
 
                 // Search results may omit origin-country data.
                 if (

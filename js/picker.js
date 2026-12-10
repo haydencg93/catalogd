@@ -1,7 +1,12 @@
 // Import necessary modules and functions
 import { loadConfig } from './core/config.js';
 import { getSupabaseClient } from './core/supabase.js';
-import { normalizeOpenLibraryId } from './core/media.js';
+import {
+    normalizeOpenLibraryId,
+    getAnimeClassification,
+    getMediaBadgeClass,
+    getMediaBadgeLabel
+} from './core/media.js';
 import {
     shuffleArray,
     isAnime,
@@ -19,6 +24,7 @@ let configData = null;
 let userStreamingProviderIds = [];
 let currentUser = null;
 let currentWinnerMediaId = null;
+let currentWinnerIsAnime = null;
 
 // UI Elements
 const mediaTypeSelect = document.getElementById('media-type-select');
@@ -34,6 +40,7 @@ const resultContainer = document.getElementById('result-container');
 // Result Elements
 const winPoster = document.getElementById('winner-poster');
 const winTitle = document.getElementById('winner-title');
+const winBadge = document.getElementById('winner-badge');
 const winYear = document.getElementById('winner-year');
 const winGenres = document.getElementById('winner-genres');
 const winProviders = document.getElementById('winner-providers');
@@ -371,6 +378,28 @@ function renderWinner(item, type, providers) {
     currentWinnerMediaId = String(item.id);
     
     winTitle.textContent = item.title || item.name;
+
+    // Picker stores anime as TV. Keep the TMDB storage type for the badge
+    // and the status row, and use the shared classification for the label.
+    const storageType = type === 'anime' ? 'tv' : type;
+    const classification = ['movie', 'tv'].includes(storageType)
+        ? getAnimeClassification({ ...item, media_type: storageType })
+        : false;
+
+    currentWinnerIsAnime = classification === true;
+
+    if (winBadge) {
+        winBadge.className = getMediaBadgeClass({
+            media_type: storageType,
+            is_anime: classification
+        });
+        winBadge.textContent = getMediaBadgeLabel({
+            media_type: storageType,
+            is_anime: classification
+        });
+        winBadge.style.display = 'inline-block';
+    }
+
     winYear.textContent = (item.release_date || item.first_air_date || '').split('-')[0];
     winPoster.src = item.poster_path?.startsWith('http') ? item.poster_path : item.poster_path ? `https://image.tmdb.org/t/p/w500${item.poster_path}` : 'https://via.placeholder.com/500x750/1b2228/9ab?text=No+Cover';
     winDescription.textContent = item.overview || 'No description available.';
@@ -405,6 +434,7 @@ async function markAsWatching() {
             user_id: currentUser.id,
             media_id: currentWinnerMediaId,
             media_type: type,
+            is_anime: currentWinnerIsAnime,
             media_title: winTitle.textContent,
             status: 'active',
             image_url: winPoster.src,

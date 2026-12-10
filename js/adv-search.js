@@ -10,6 +10,12 @@ import {
     checkProviders,
     buildDiscoverUrls
 } from './logic/adv-search-logic.js';
+import {
+    classifyTMDBItems,
+    getAnimeClassification,
+    getMediaBadgeClass,
+    getMediaBadgeLabel
+} from './core/media.js';
 
 
 // Load configuration and initialize Supabase client
@@ -22,15 +28,16 @@ let allProviders = [];
 let currentPage = 1;
 
 // Active Selections
-let activeTypes = new Set(['movie']); // Default to movie
-let activeMovieDurations = new Set();
-let activeTvDurations = new Set();
-let activeProviders = new Set();
-let activeKeywords = new Map();
-let activeCoreGenres = new Set();
+const activeTypes = new Set(['movie']); // Default to movie
+let activeAnimeSubfilter = 'all';
+const activeMovieDurations = new Set();
+const activeTvDurations = new Set();
+const activeProviders = new Set();
+const activeKeywords = new Map();
+const activeCoreGenres = new Set();
 let allCoreGenres = [];
-let activeLanguages = new Set();
-let languageIsoMap = {}; // Maps 'English' -> 'en'
+const activeLanguages = new Set();
+const languageIsoMap = {}; // Maps 'English' -> 'en'
 
 // Elements
 const durationSection = document.getElementById('duration-section');
@@ -44,6 +51,7 @@ const findBtn = document.getElementById('find-matches-btn');
 const loadMoreBtn = document.getElementById('load-more-btn');
 const resultsGrid = document.getElementById('results-grid');
 const loader = document.getElementById('adv-search-loader');
+const animeSubfilterSection = document.getElementById('anime-subfilter-section');
 
 // ----------------------------------------
 // Initizalization
@@ -86,6 +94,13 @@ async function initAdvSearch() {
         // Search Execution Listeners
         findBtn.addEventListener('click', () => executeSearch(false));
         loadMoreBtn.addEventListener('click', () => executeSearch(true));
+
+        document.querySelectorAll('[data-anime-subfilter]').forEach((button) => {
+            button.addEventListener('click', () => {
+                activeAnimeSubfilter = button.dataset.animeSubfilter;
+                updateDurationVisibility();
+            });
+        });
         
         // Event Delegation for all interactive pills
         document.querySelector('.adv-search-container').addEventListener('click', (e) => {
@@ -245,7 +260,7 @@ async function fetchKeywordResults(query) {
 // ----------------------------------------
 // Pill Toggling Logic
 // ----------------------------------------
-window.togglePill = function(element, type) {
+function togglePill(element, type) {
     const id = element.dataset.id;
     
     let set;
@@ -265,9 +280,11 @@ window.togglePill = function(element, type) {
     }
 
     if (type === 'type') updateDurationVisibility();
-};
+}
 
-window.toggleKeywordPill = function(element) {
+window.togglePill = togglePill;
+
+function toggleKeywordPill(element) {
     const id = String(element.dataset.id);
     const name = element.dataset.name;
 
@@ -286,11 +303,28 @@ window.toggleKeywordPill = function(element) {
     }
 
     updateSelectedKeywordsUI();
-};
+}
+
+window.toggleKeywordPill = toggleKeywordPill;
 
 function updateDurationVisibility() {
-    const hasMovie = activeTypes.has('movie');
-    const hasTv = activeTypes.has('tv');
+    const hasAnime = activeTypes.has('anime');
+
+    // Anime can be a film or a show. The sub-filter decides which
+    // duration controls apply.
+    const hasMovie =
+        activeTypes.has('movie') ||
+        (hasAnime && activeAnimeSubfilter !== 'tv');
+    const hasTv =
+        activeTypes.has('tv') ||
+        (hasAnime && activeAnimeSubfilter !== 'movie');
+
+    if (animeSubfilterSection) {
+        animeSubfilterSection.style.display = hasAnime ? 'block' : 'none';
+        animeSubfilterSection.querySelectorAll('[data-anime-subfilter]').forEach((button) => {
+            button.classList.toggle('active', button.dataset.animeSubfilter === activeAnimeSubfilter);
+        });
+    }
 
     durationSection.style.display = (hasMovie || hasTv) ? 'block' : 'none';
     movieDurationWrapper.style.display = hasMovie ? 'block' : 'none';
@@ -306,9 +340,23 @@ function updateDurationVisibility() {
     }
 }
 
+function matchesSelectedTypes(item) {
+    const type = item.media_type;
+
+    // The user chose to keep anime inside Movie and TV results.
+    // A selected raw type always passes.
+    if (activeTypes.has(type)) return true;
+
+    if (!activeTypes.has('anime')) return false;
+    if (item.is_anime !== true) return false;
+
+    if (activeAnimeSubfilter === 'all') return true;
+    return activeAnimeSubfilter === type;
+}
+
 // Filter & Search Logic
 async function executeSearch(isLoadMore = false) {
-    if (activeTypes.size === 0) return alert("Please select at least one format (Movie or TV Show).");
+    if (activeTypes.size === 0) return alert("Please select at least one format (Movie, TV Show or Anime).");
     
     if (!isLoadMore) {
         currentPage = 1;
@@ -346,7 +394,14 @@ async function executeSearch(isLoadMore = false) {
     }
 
     try {
-        const requests = buildDiscoverUrls(activeTypes, textQuery, filters, currentPage, PROXY_URL);
+        const requests = buildDiscoverUrls(
+            activeTypes,
+            textQuery,
+            filters,
+            currentPage,
+            PROXY_URL,
+            activeAnimeSubfilter
+        );
         const fetchPromises = requests.map(req => 
             fetch(req.url)
                 .then(r => r.json())
@@ -380,7 +435,7 @@ async function executeCharacterSearch(characterQuery, textQuery, filters) {
     try {
         let query = supabaseClient
             .from('global_movies')
-            .select('tmdb_id, title, release_year, popularity, overview, tags, media_type, characters')
+            .select('tmdb_id, title, release_year, popularity, overview, tags, media_type, is_anime, characters')
             .order('popularity', { ascending: false })
             .limit(40);
 
@@ -401,8 +456,16 @@ async function executeCharacterSearch(characterQuery, textQuery, filters) {
             query = query.lte('release_year', filters.maxYear);
         }
 
-        if (activeTypes.size > 0) {
-            query = query.in('media_type', Array.from(activeTypes));
+        const queryTypes = new Set();
+        if (activeTypes.has('movie')) queryTypes.add('movie');
+        if (activeTypes.has('tv')) queryTypes.add('tv');
+        if (activeTypes.has('anime')) {
+            if (activeAnimeSubfilter !== 'tv') queryTypes.add('movie');
+            if (activeAnimeSubfilter !== 'movie') queryTypes.add('tv');
+        }
+
+        if (queryTypes.size > 0) {
+            query = query.in('media_type', Array.from(queryTypes));
         }
 
         const { data: movies, error } = await query;
@@ -414,6 +477,7 @@ async function executeCharacterSearch(characterQuery, textQuery, filters) {
             title: m.title,
             release_year: m.release_year,
             media_type: m.media_type || 'movie',
+            is_anime: typeof m.is_anime === 'boolean' ? m.is_anime : null,
             characters: m.characters,
             tags: m.tags
         }));
@@ -434,6 +498,10 @@ async function executeCharacterSearch(characterQuery, textQuery, filters) {
             });
         }
         
+        // Resolve missing anime classifications before applying the type filter.
+        matches = await classifyTMDBItems(matches, PROXY_URL);
+        matches = matches.filter(matchesSelectedTypes);
+
         if (activeProviders.size > 0 || activeLanguages.size > 0 || activeMovieDurations.size > 0 || activeTvDurations.size > 0) {
             const detailsResults = await fetchDetailedResults(matches);
             matches = matches.filter((item, index) => 
@@ -520,7 +588,7 @@ function renderResults(items) {
                      alt="${safeTitle.innerHTML}" 
                      loading="lazy" 
                     >
-                <span class="badge badge-${mediaType}">${mediaType}</span>
+                <span class="${getMediaBadgeClass(item)}">${getMediaBadgeLabel(item)}</span>
             </div>
             <div class="media-info">
                 <div class="title">${safeTitle.innerHTML}</div>
@@ -554,7 +622,7 @@ function renderQdrantResults(items) {
         card.innerHTML = `
             <div class="poster-wrapper">
                 <img id="${imgId}" src="https://via.placeholder.com/500x750/1b2228/9ab?text=Loading..." alt="${safeTitle.innerHTML}">
-                <span class="badge badge-${item.media_type}">${item.media_type}</span>
+                <span class="${getMediaBadgeClass(item)}">${getMediaBadgeLabel(item)}</span>
             </div>
             <div class="media-info">
                 <div class="title">${safeTitle.innerHTML}</div>
@@ -627,14 +695,27 @@ async function fetchDetailedResults(results) {
 }
 
 async function processCombinedResults(fetchPromises, textQuery, filters) {
-    let combinedResults = deduplicateResults((await Promise.all(fetchPromises)).flat());
+    const combinedResults = deduplicateResults((await Promise.all(fetchPromises)).flat());
     const detailsResults = await fetchDetailedResults(combinedResults);
-    
-    combinedResults = combinedResults.filter((item, index) => 
-        evaluateItemDetail(item, detailsResults[index], filters)
-    );
 
-    return applyTextFilter(combinedResults, textQuery);
+    const enrichedResults = [];
+
+    combinedResults.forEach((item, index) => {
+        const detailData = detailsResults[index];
+        if (!evaluateItemDetail(item, detailData, filters)) return;
+
+        // The detail payload has the genres and origin country needed
+        // for the shared anime classification.
+        const is_anime = getAnimeClassification({
+            ...item,
+            ...detailData,
+            media_type: item.media_type
+        });
+
+        enrichedResults.push({ ...item, is_anime });
+    });
+
+    return applyTextFilter(enrichedResults.filter(matchesSelectedTypes), textQuery);
 }
 
 async function fetchDynamicPoster(rec, imgElementId) {
@@ -651,7 +732,7 @@ async function fetchDynamicPoster(rec, imgElementId) {
                 imgEl.src = 'https://via.placeholder.com/500x750/1b2228/9ab?text=No+Poster';
             }
         } 
-    } catch (e) {
+    } catch {
         imgEl.src = 'https://via.placeholder.com/500x750/1b2228/ff4d4d?text=Error';
     }
 }

@@ -257,15 +257,34 @@
             </div>
 
             <div class="input-group">
-                <label>Export Type</label>
-                <select id="export-type-select">
-                    <option value="all">ALL MEDIA TYPES</option>
-                    <option value="movie">Movies</option>
-                    <option value="tv">TV Shows</option>
-                    <option value="book">Books</option>
-                    <option value="album">Music</option>
-                    <option value="youtube">YouTube</option>
-                </select>
+                <label id="export-type-label">Export Types</label>
+                <div id="export-type-options" role="group" aria-labelledby="export-type-label" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; margin-top: 10px;">
+                    <label style="display: flex; align-items: center; gap: 8px; font-weight: normal; margin: 0;">
+                        <input type="checkbox" class="export-type-checkbox" value="movie" checked style="width: auto; margin: 0;">
+                        Movies
+                    </label>
+                    <label style="display: flex; align-items: center; gap: 8px; font-weight: normal; margin: 0;">
+                        <input type="checkbox" class="export-type-checkbox" value="tv" checked style="width: auto; margin: 0;">
+                        TV Shows
+                    </label>
+                    <label style="display: flex; align-items: center; gap: 8px; font-weight: normal; margin: 0;">
+                        <input type="checkbox" class="export-type-checkbox" value="anime" checked style="width: auto; margin: 0;">
+                        Anime
+                    </label>
+                    <label style="display: flex; align-items: center; gap: 8px; font-weight: normal; margin: 0;">
+                        <input type="checkbox" class="export-type-checkbox" value="book" checked style="width: auto; margin: 0;">
+                        Books
+                    </label>
+                    <label style="display: flex; align-items: center; gap: 8px; font-weight: normal; margin: 0;">
+                        <input type="checkbox" class="export-type-checkbox" value="album" checked style="width: auto; margin: 0;">
+                        Music
+                    </label>
+                    <label style="display: flex; align-items: center; gap: 8px; font-weight: normal; margin: 0;">
+                        <input type="checkbox" class="export-type-checkbox" value="youtube" checked style="width: auto; margin: 0;">
+                        YouTube
+                    </label>
+                </div>
+                <button id="select-all-export-types" type="button" class="secondary-btn" aria-pressed="true" style="margin-top: 10px; width: auto; padding: 8px 14px;">Deselect All</button>
             </div>
 
             <button id="start-export-btn" class="primary-btn">Download Full Account ZIP</button>

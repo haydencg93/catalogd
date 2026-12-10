@@ -17,7 +17,10 @@
             <button id="back-to-details-btn" class="primary-btn">← Cancel & Go Back</button>
         </nav>
         <div class="log-card">
-            <h1 id="media-title">Loading...</h1>
+            <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap;">
+                <h1 id="media-title" style="margin: 0;">Loading...</h1>
+                <span id="log-media-badge" class="badge" style="display: none;"></span>
+            </div>
             
             <div id="stats-warning-banner" style="display: none; background: rgba(255, 193, 7, 0.1); border: 1px solid #ffc107; color: #ffc107; padding: 12px; border-radius: 8px; margin-bottom: 20px; font-size: 0.9rem;">
                 <span id="stats-warning-text"></span>

@@ -7,6 +7,11 @@ import {
     deduplicateCredits,
     calculateKnownForScore
 } from './logic/cast-logic.js'
+import {
+    classifyTMDBItems,
+    getMediaBadgeClass,
+    getMediaBadgeLabel
+} from './core/media.js'
 
 // Load configuration and initialize Supabase client
 let PROXY_URL = '';
@@ -250,8 +255,9 @@ async function initPersonPage(id) {
     const creditArray = category === 'actor' ? (credits.cast || []) : (credits.crew || []);
     
     const uniqueCredits = deduplicateCredits(creditArray);
+    const classifiedCredits = await classifyTMDBItems(uniqueCredits, PROXY_URL);
 
-    const knownFor = uniqueCredits.sort((a, b) => {
+    const knownFor = classifiedCredits.sort((a, b) => {
         const scoreA = calculateKnownForScore(a);
         const scoreB = calculateKnownForScore(b);
         return scoreB - scoreA;
@@ -266,6 +272,7 @@ async function initPersonPage(id) {
                         <div class="media-card" data-cast-route="details.html?id=${encodeURIComponent(item.id)}&type=${encodeURIComponent(item.media_type)}">
                             <div class="poster-wrapper">
                                 <img src="${item.poster_path ? 'https://image.tmdb.org/t/p/w300' + item.poster_path : 'placeholder.png'}" alt="${item.title || item.name}">
+                                ${renderCastMediaBadge(item)}
                             </div>
                             <div class="media-info">
                                 <div class="title" style="font-size: 0.9rem; font-weight: bold; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
@@ -283,7 +290,7 @@ async function initPersonPage(id) {
         document.getElementById('person-bio-area').insertAdjacentHTML('beforeend', knownForHtml);
     }
 
-    const sorted = creditArray.sort((a, b) => {
+    const sorted = classifiedCredits.sort((a, b) => {
         const dateA = a.release_date || a.first_air_date || '0000';
         const dateB = b.release_date || b.first_air_date || '0000';
         return dateB.localeCompare(dateA);
@@ -303,12 +310,22 @@ async function initPersonPage(id) {
                 <span class="film-year">${year}</span>
                 <img src="${poster}" class="mini-poster" alt="poster">
                 <div class="film-info">
-                    <span class="film-title"><strong>${item.title || item.name}</strong></span>
+                    <span class="film-title"><strong>${item.title || item.name}</strong> ${renderCastMediaBadge(item, true)}</span>
                     <span class="film-role">${role}</span>
                 </div>
             </div>
         `;
     }).join('');
+}
+
+// Shared badge for person credits. The helper returns Movie/TV or Anime
+// based on the centralized classification.
+function renderCastMediaBadge(item, inline = false) {
+    const style = inline
+        ? ' style="position: static; display: inline-flex; margin-left: 8px; vertical-align: middle;"'
+        : '';
+
+    return `<span class="${getMediaBadgeClass(item)}"${style}>${getMediaBadgeLabel(item)}</span>`;
 }
 
 // ARTIST PAGE LOGIC

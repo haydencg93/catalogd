@@ -11,6 +11,13 @@ import {
     parseAdvancedCsv,
     buildImportPayload
 } from './logic/settings-logic.js';
+import {
+    MEDIA_CATEGORIES,
+    MEDIA_CATEGORY_LABELS,
+    normalizeFavorites,
+    classifyTMDBItems,
+    getAnimeClassification
+} from './core/media.js';
 
 // Load configuration and initialize Supabase client
 let supabaseClient = null;
@@ -18,9 +25,10 @@ let PROXY_URL = '';
 
 // Global vars
 let currentUser = null;
-let currentFavs = { movie: [], tv: [], book: [], album: [], youtube: [], all: [] };
+let currentFavs = { movie: [], tv: [], anime: [], book: [], album: [], youtube: [], all: [] };
 let currentServices = { streaming: [], buying: [], listening: [], languages: [] };
 const exportTitleCache = new Map();
+const exportAnimeCache = new Map();
 
 // UI Elements
 const favSearchInput = document.getElementById('fav-search-input');
@@ -135,8 +143,8 @@ async function initSettings() {
         setCheck('toggle-fandoms-status', profile.show_fandoms === true);
         setCheck('toggle-characters-status', profile.show_characters === true);
 
-        // Ensure album is in the fallback object
-        currentFavs = profile.favorites || { movie: [], tv: [], book: [], youtube: [], album: [], all: [] };
+        // Normalize favorites so confirmed anime is kept out of Movie and TV.
+        currentFavs = normalizeFavorites(profile.favorites);
         renderFavManager();
         
         // Ensure all provider arrays exist even if the profile object is partially defined
@@ -241,6 +249,32 @@ async function initSettings() {
         }
     };
 
+    // --- Export Type Multi-Select ---
+    const exportTypeCheckboxes = Array.from(document.querySelectorAll('.export-type-checkbox'));
+    const selectAllExportBtn = document.getElementById('select-all-export-types');
+    const startExportBtn = document.getElementById('start-export-btn');
+
+    function updateExportTypeControls() {
+        const checkedCount = exportTypeCheckboxes.filter(cb => cb.checked).length;
+        const allChecked = exportTypeCheckboxes.length > 0 && checkedCount === exportTypeCheckboxes.length;
+
+        if (startExportBtn) {
+            startExportBtn.disabled = checkedCount === 0;
+        }
+        if (selectAllExportBtn) {
+            selectAllExportBtn.textContent = allChecked ? 'Deselect All' : 'Select All';
+            selectAllExportBtn.setAttribute('aria-pressed', String(allChecked));
+        }
+    }
+
+    exportTypeCheckboxes.forEach(cb => cb.addEventListener('change', updateExportTypeControls));
+    selectAllExportBtn?.addEventListener('click', () => {
+        const allChecked = exportTypeCheckboxes.every(cb => cb.checked);
+        exportTypeCheckboxes.forEach(cb => { cb.checked = !allChecked; });
+        updateExportTypeControls();
+    });
+    updateExportTypeControls();
+
     document.getElementById('start-export-btn').onclick = async () => {
         const { data: { user } } = await supabaseClient.auth.getUser();
         if (!user) return alert("Please sign in to export data.");
@@ -248,9 +282,13 @@ async function initSettings() {
         const rangeType = document.getElementById('export-range-select').value;
         const startDate = document.getElementById('export-start-date').value;
         const endDate = document.getElementById('export-end-date').value;
-        const typeFilter = document.getElementById('export-type-select').value;
+        const selectedTypes = getSelectedExportTypes();
+
+        if (selectedTypes.length === 0) {
+            return alert("Please select at least one export type.");
+        }
         
-        startFullAccountExport(user, rangeType, startDate, endDate, typeFilter);
+        startFullAccountExport(user, rangeType, startDate, endDate, selectedTypes);
     };
 
     // --- Import Functionality ---
@@ -404,19 +442,15 @@ function renderFavManager() {
     const container = document.getElementById('favorites-manager');
     container.innerHTML = ''; // Clear existing
 
-    // Reordered: 'album' before 'youtube'
-    const categories = ['movie', 'tv', 'book', 'album', 'youtube']; 
+    const categories = MEDIA_CATEGORIES;
+    const categoryLabels = MEDIA_CATEGORY_LABELS;
     
     categories.forEach(cat => {
         const section = document.createElement('div');
         section.className = 'fav-category-admin';
         section.style.marginBottom = '20px';
         
-        let label = "";
-        if (cat === 'youtube') label = "YouTube Videos";
-        else if (cat === 'tv') label = "TV Shows";
-        else if (cat === 'album') label = "Music Albums"; 
-        else label = cat.charAt(0).toUpperCase() + cat.slice(1) + 's';
+        const label = categoryLabels[cat];
         
         section.innerHTML = `<h4 style="color: #9ab; margin-bottom: 10px;">Top 5 ${label}</h4>`;
         
@@ -441,7 +475,7 @@ function renderFavManager() {
         });
 
         if (list.length === 0) {
-            itemContainer.innerHTML = `<p style="font-size: 0.8rem; opacity: 0.5;">No ${cat}s added yet.</p>`;
+            itemContainer.innerHTML = `<p style="font-size: 0.8rem; opacity: 0.5;">No ${label.toLowerCase()} added yet.</p>`;
         }
 
         section.appendChild(itemContainer);
@@ -530,6 +564,11 @@ function setupFavoritesSearch() {
                 fetch(`${PROXY_URL}/api/music?method=searchAlbums&album=${encodeURIComponent(query)}`).then(r => r.json()).catch(() => null)
             ]);
 
+            const [movieResults, tvResults] = await Promise.all([
+                classifyTMDBItems((movieRes.results || []).slice(0, 5), PROXY_URL, 'movie'),
+                classifyTMDBItems((tvRes.results || []).slice(0, 5), PROXY_URL, 'tv')
+            ]);
+
             // Clear UI once before rendering new results
             favSearchResults.innerHTML = '';
             favSearchResults.style.display = 'block';
@@ -555,29 +594,33 @@ function setupFavoritesSearch() {
             };
 
             // --- MOVIES ---
-            for (const item of movieRes.results.slice(0, 5)) {
+            for (const item of movieResults) {
                 if (seenIds.has(item.id)) continue;
                 seenIds.add(item.id);
 
+                const isAnime = item.is_anime === true;
+                const favoriteCategory = isAnime ? 'anime' : 'movie';
                 const year = item.release_date ? ` (${item.release_date.split('-')[0]})` : "";
                 const img = item.poster_path ? `https://image.tmdb.org/t/p/w92${item.poster_path}` : 'https://via.placeholder.com/92x138?text=No+Image';
                 
-                favSearchResults.appendChild(createSearchRow(item.title, year, 'movie', img, "Movie", () => {
-                    addFavorite({ id: item.id, title: `${item.title}${year}`, type: 'movie', image: img.replace('w92', 'w500') });
+                favSearchResults.appendChild(createSearchRow(item.title, year, isAnime ? 'Anime' : 'Movie', img, isAnime ? "Anime" : "Movie", () => {
+                    addFavorite({ id: item.id, title: `${item.title}${year}`, type: 'movie', category: favoriteCategory, image: img.replace('w92', 'w500'), is_anime: isAnime });
                     favSearchResults.innerHTML = ''; favSearchInput.value = '';
                 }));
             }
 
             // --- TV ---
-            for (const item of tvRes.results.slice(0, 5)) {
+            for (const item of tvResults) {
                 if (seenIds.has(item.id)) continue;
                 seenIds.add(item.id);
 
+                const isAnime = item.is_anime === true;
+                const favoriteCategory = isAnime ? 'anime' : 'tv';
                 const year = item.first_air_date ? ` (${item.first_air_date.split('-')[0]})` : "";
                 const img = item.poster_path ? `https://image.tmdb.org/t/p/w92${item.poster_path}` : 'https://via.placeholder.com/92x138?text=No+Image';
                 
-                favSearchResults.appendChild(createSearchRow(item.name, year, 'tv', img, "TV Show", () => {
-                    addFavorite({ id: item.id, title: `${item.name}${year}`, type: 'tv', image: img.replace('w92', 'w500') });
+                favSearchResults.appendChild(createSearchRow(item.name, year, isAnime ? 'Anime' : 'TV Show', img, isAnime ? "Anime" : "TV Show", () => {
+                    addFavorite({ id: item.id, title: `${item.name}${year}`, type: 'tv', category: favoriteCategory, image: img.replace('w92', 'w500'), is_anime: isAnime });
                     favSearchResults.innerHTML = ''; favSearchInput.value = '';
                 }));
             }
@@ -715,15 +758,22 @@ async function saveAllProfileData() {
 }
 
 function addFavorite(item) {
-    if (!currentFavs[item.type]) {
-        currentFavs[item.type] = [];
+    // `type` is the storage/API type (movie/tv); `category` is the favorites
+    // bucket (anime for confirmed anime).
+    const category = item.category || item.type;
+
+    if (!currentFavs[category]) {
+        currentFavs[category] = [];
     }
 
-    if (currentFavs[item.type].length >= 5) {
+    if (currentFavs[category].length >= 5) {
         return alert("You can only have 5 favorites per category!");
     }
-    
-    currentFavs[item.type].push(item);
+
+    const storedItem = { ...item };
+    delete storedItem.category;
+
+    currentFavs[category].push(storedItem);
     updateTopAll(); // Syncs the #1s to the 'all' list
     renderFavManager(); // Refresh the UI
 }
@@ -731,17 +781,23 @@ function addFavorite(item) {
 function updateTopAll() {
     const topMovie = currentFavs.movie?.[0];
     const topTv = currentFavs.tv?.[0];
+    const topAnime = currentFavs.anime?.[0];
     const topBook = currentFavs.book?.[0];
     const topAlbum = currentFavs.album?.[0];
     const topYoutube = currentFavs.youtube?.[0];
     
-    currentFavs.all = [topMovie, topTv, topBook, topAlbum, topYoutube].filter(Boolean);
+    currentFavs.all = [topMovie, topTv, topAnime, topBook, topAlbum, topYoutube].filter(Boolean);
 }
 
 // ----------------------------------------
 // Data Export Pipelines
 // ----------------------------------------
-async function startFullAccountExport(user, rangeType, startDate, endDate, typeFilter) {
+function getSelectedExportTypes() {
+    return Array.from(document.querySelectorAll('.export-type-checkbox:checked'))
+        .map(cb => cb.value);
+}
+
+async function startFullAccountExport(user, rangeType, startDate, endDate, selectedTypes) {
     const statusDiv = document.getElementById('export-status');
     const progressBar = document.getElementById('export-progress-bar');
     const progressText = document.getElementById('export-text');
@@ -764,15 +820,22 @@ async function startFullAccountExport(user, rangeType, startDate, endDate, typeF
     // --- Build a real step-by-step progress tracker ---
     // Each media type contributes 4 discrete units of work inside
     // generateMediaData (Diary, Watchlist, Statuses) + generateListFiles (Lists).
-    const selectedTypes = typeFilter === 'all'
-        ? ['movie', 'tv', 'book', 'album', 'youtube']
-        : [typeFilter];
+    const allowedTypes = ['movie', 'tv', 'anime', 'book', 'album', 'youtube'];
+    const typesToExport = (Array.isArray(selectedTypes) ? selectedTypes : [])
+        .filter(type => allowedTypes.includes(type));
+
+    if (typesToExport.length === 0) {
+        statusDiv.style.display = 'none';
+        logContainer.style.display = 'none';
+        return alert("Please select at least one export type.");
+    }
+
     const STEPS_PER_TYPE = 4;
     const totalSteps =
         1 +                                  // fetching custom images/maps (already done above, counted for smoothness)
         1 +                                  // account settings
         1 +                                  // list details
-        (selectedTypes.length * STEPS_PER_TYPE) +
+        (typesToExport.length * STEPS_PER_TYPE) +
         1 +                                  // zipping
         1;                                   // finalizing download
 
@@ -800,20 +863,23 @@ async function startFullAccountExport(user, rangeType, startDate, endDate, typeF
         await exportListDetails(zip, user);
         progress.step("Exported List Details...");
 
-        // 2. Media Specific Exports based on filters
-        if (typeFilter === 'all' || typeFilter === 'movie') {
+        // 2. Media Specific Exports based on selected types
+        if (typesToExport.includes('movie')) {
             await exportMovies(zip, user, rangeFilters, customImgMap, progress);
         }
-        if (typeFilter === 'all' || typeFilter === 'tv') {
+        if (typesToExport.includes('tv')) {
             await exportTV(zip, user, rangeFilters, customImgMap, progress);
         }
-        if (typeFilter === 'all' || typeFilter === 'book') {
+        if (typesToExport.includes('anime')) {
+            await exportAnime(zip, user, rangeFilters, customImgMap, progress);
+        }
+        if (typesToExport.includes('book')) {
             await exportBooks(zip, user, rangeFilters, customImgMap, progress);
         }
-        if (typeFilter === 'all' || typeFilter === 'album') {
+        if (typesToExport.includes('album')) {
             await exportMusic(zip, user, rangeFilters, customImgMap, progress);
         }
-        if (typeFilter === 'all' || typeFilter === 'youtube') {
+        if (typesToExport.includes('youtube')) {
             await exportYouTube(zip, user, rangeFilters, customImgMap, progress);
         }
 
@@ -883,9 +949,10 @@ async function exportMovies(zip, user, filters, customImgMap, progress) {
     console.log("[Export] Starting Movies Export...");
     try {
         const folder = zip.folder("Movies");
+        const animeOptions = { excludeAnime: true };
         
-        await generateMediaData(folder, user, ['movie'], filters, customImgMap, progress, true);
-        await generateListFiles(folder, user, ['movie'], customImgMap, progress);
+        await generateMediaData(folder, user, ['movie'], filters, customImgMap, progress, true, animeOptions);
+        await generateListFiles(folder, user, ['movie'], customImgMap, progress, animeOptions);
         console.log("[Export] Movies Export Complete.");
     } catch (e) {
         console.error("[Export Error] Failed in exportMovies:", e);
@@ -897,13 +964,29 @@ async function exportTV(zip, user, filters, customImgMap, progress) {
     console.log("[Export] Starting TV Export...");
     try {
         const folder = zip.folder("TV Shows");
+        const animeOptions = { excludeAnime: true };
         
-        await generateMediaData(folder, user, ['tv'], filters, customImgMap, progress, true);
-        await generateListFiles(folder, user, ['tv'], customImgMap, progress);
+        await generateMediaData(folder, user, ['tv'], filters, customImgMap, progress, true, animeOptions);
+        await generateListFiles(folder, user, ['tv'], customImgMap, progress, animeOptions);
         console.log("[Export] TV Export Complete.");
     } catch (e) {
         console.error("[Export Error] Failed in exportTV:", e);
         addExportLog("TV Shows", `Fatal error: ${e.message}`, "error");
+    }
+}
+
+async function exportAnime(zip, user, filters, customImgMap, progress) {
+    console.log("[Export] Starting Anime Export...");
+    try {
+        const folder = zip.folder("Anime");
+        const animeOptions = { animeOnly: true };
+
+        await generateMediaData(folder, user, ['movie', 'tv'], filters, customImgMap, progress, true, animeOptions);
+        await generateListFiles(folder, user, ['movie', 'tv'], customImgMap, progress, animeOptions);
+        console.log("[Export] Anime Export Complete.");
+    } catch (e) {
+        console.error("[Export Error] Failed in exportAnime:", e);
+        addExportLog("Anime", `Fatal error: ${e.message}`, "error");
     }
 }
 
@@ -978,7 +1061,7 @@ async function exportListDetails(zip, user) {
     addExportLog("List Details", `Exported metadata for ${lists?.length || 0} lists`, "success");
 }
 
-async function generateMediaData(folder, user, typesArray, filters, customImgMap, progress, isLetterboxd) {
+async function generateMediaData(folder, user, typesArray, filters, customImgMap, progress, isLetterboxd, animeOptions = {}) {
     const typeLabel = typesArray.join('/');
     console.log(`[Export] Generating Data for: ${typeLabel}`);
     
@@ -1001,7 +1084,9 @@ async function generateMediaData(folder, user, typesArray, filters, customImgMap
         const { data: diaryLogs, error: diaryError } = await diaryQuery;
         if (diaryError) throw new Error(`Diary Query Error: ${diaryError.message}`);
 
-        for (const log of (diaryLogs || [])) {
+        const filteredDiaryLogs = await filterExportRows(diaryLogs || [], animeOptions);
+
+        for (const log of filteredDiaryLogs) {
             console.log(`[Export] Processing Diary Log ID: ${log.id}`);
             const title = log.media_title || "Unknown Title";
             const custom = customImgMap.get(`${log.media_type}_${log.media_id}`) || { poster: "", bg: "" };
@@ -1032,8 +1117,10 @@ async function generateMediaData(folder, user, typesArray, filters, customImgMap
         const wlCsv = [wlHeaders];
         const { data: wlLogs, error: wlError } = await supabaseClient.from('user_watchlist').select('*').eq('user_id', user.id).in('media_type', typesArray);
         if (wlError) throw new Error(`Watchlist Query Error: ${wlError.message}`);
+
+        const filteredWlLogs = await filterExportRows(wlLogs || [], animeOptions, true);
         
-        for (const log of (wlLogs || [])) {
+        for (const log of filteredWlLogs) {
             const title = log.media_title || "Unknown Title";
             const custom = customImgMap.get(`${log.media_type}_${log.media_id}`) || { poster: "", bg: "" };
             const date = log.created_at ? log.created_at.split('T')[0] : "";
@@ -1051,8 +1138,10 @@ async function generateMediaData(folder, user, typesArray, filters, customImgMap
         const statCsv = [statHeaders];
         const { data: statLogs, error: statError } = await supabaseClient.from('media_status').select('*').eq('user_id', user.id).in('media_type', typesArray);
         if (statError) throw new Error(`Status Query Error: ${statError.message}`);
+
+        const filteredStatLogs = await filterExportRows(statLogs || [], animeOptions);
         
-        for (const log of (statLogs || [])) {
+        for (const log of filteredStatLogs) {
             const title = log.media_title || "Unknown Title";
             const custom = customImgMap.get(`${log.media_type}_${log.media_id}`) || { poster: "", bg: "" };
             const date = log.updated_at ? log.updated_at.split('T')[0] : "";
@@ -1067,7 +1156,59 @@ async function generateMediaData(folder, user, typesArray, filters, customImgMap
     }
 }
 
-async function generateListFiles(parentFolder, user, typesArray, customImgMap, progress) {
+async function resolveExportAnime(type, id) {
+    if (!['movie', 'tv'].includes(type)) return false;
+
+    const cacheKey = `${type}_${id}`;
+    if (exportAnimeCache.has(cacheKey)) {
+        return exportAnimeCache.get(cacheKey);
+    }
+
+    let isAnime = null;
+    try {
+        const res = await fetch(`${PROXY_URL}/api/tmdb/${type}/${id}`).then(r => r.json());
+        if (res && res.id) {
+            isAnime = getAnimeClassification({ ...res, media_type: type });
+        }
+    } catch (e) {
+        console.warn(`Could not classify anime for export: ${type} ${id}`, e);
+    }
+
+    exportAnimeCache.set(cacheKey, isAnime);
+    // Small buffer to respect TMDB rate limits during bulk exports.
+    await new Promise(r => setTimeout(r, 50));
+    return isAnime;
+}
+
+async function filterExportRows(rows, animeOptions = {}, resolveMissing = false) {
+    if (!animeOptions.animeOnly && !animeOptions.excludeAnime) {
+        return rows;
+    }
+
+    const output = [];
+
+    for (const row of rows) {
+        let isAnime = row.is_anime;
+
+        // Old watchlist and list rows may not have a stored value.
+        if (
+            resolveMissing &&
+            typeof isAnime !== 'boolean' &&
+            ['movie', 'tv'].includes(row.media_type)
+        ) {
+            isAnime = await resolveExportAnime(row.media_type, row.media_id);
+        }
+
+        if (animeOptions.animeOnly && isAnime !== true) continue;
+        if (animeOptions.excludeAnime && isAnime === true) continue;
+
+        output.push(row);
+    }
+
+    return output;
+}
+
+async function generateListFiles(parentFolder, user, typesArray, customImgMap, progress, animeOptions = {}) {
     try {
         console.log(`[Export] Processing Lists for ${typesArray}`);
         progress.step(`Processing Custom Lists for ${typesArray.join('/')}...`);
@@ -1088,11 +1229,13 @@ async function generateListFiles(parentFolder, user, typesArray, customImgMap, p
             
             if (itemError) throw new Error(`List Item Query Error for List ${list.id}: ${itemError.message}`);
 
-            if (items && items.length > 0) {
+            const filteredItems = await filterExportRows(items || [], animeOptions, true);
+
+            if (filteredItems.length > 0) {
                 const listCsv = [["Position", "tmdbID", "Title", "Custom Poster", "Custom Background"]];
                 
-                for (let i = 0; i < items.length; i++) {
-                    const item = items[i];
+                for (let i = 0; i < filteredItems.length; i++) {
+                    const item = filteredItems[i];
                     const title = await getExportTitle(item.media_id, item.media_type);
                     const custom = customImgMap.get(`${item.media_type}_${item.media_id}`) || { poster: "", bg: "" };
                     const position = list.is_ranked ? (item.rank || i + 1) : "";
@@ -1167,14 +1310,19 @@ async function processListData(rawData, userId) {
 
             const mediaInfo = await resolveMedia(title, year);
             if (mediaInfo) {
+                const itemPayload = {
+                    list_id: newList.id,
+                    media_id: String(mediaInfo.id),
+                    media_type: mediaInfo.type,
+                    media_title: title
+                };
+                if (typeof mediaInfo.isAnime === 'boolean') {
+                    itemPayload.is_anime = mediaInfo.isAnime;
+                }
+
                 const { error: itemError } = await supabaseClient
                     .from('list_items')
-                    .insert({
-                        list_id: newList.id,
-                        media_id: String(mediaInfo.id),
-                        media_type: mediaInfo.type,
-                        media_title: title
-                    });
+                    .insert(itemPayload);
 
                 if (!itemError) {
                     addImportLog(title, "Added to list", "success");
@@ -1330,12 +1478,17 @@ async function processAdvancedData(importType, data, userId) {
 
             if (importType === 'watchlist') {
                 // WATCHLIST: Insert into user_watchlist table
-                const { error } = await supabaseClient.from('user_watchlist').upsert({
+                const watchlistPayload = {
                     user_id: userId,
                     media_id: String(mediaInfo.id),
                     media_type: mediaInfo.type,
                     media_title: title
-                }, { onConflict: 'user_id, media_id, media_type' }); // Prevents duplicates if constraint exists
+                };
+                if (typeof mediaInfo.isAnime === 'boolean') {
+                    watchlistPayload.is_anime = mediaInfo.isAnime;
+                }
+
+                const { error } = await supabaseClient.from('user_watchlist').upsert(watchlistPayload, { onConflict: 'user_id, media_id, media_type' }); // Prevents duplicates if constraint exists
 
                 if (error) throw error;
                 addImportLog(title, "Added to Watchlist", "success");
@@ -1391,7 +1544,8 @@ async function resolveMedia(title, year) {
             return { 
                 id: movieId, 
                 type: 'movie', 
-                runtime: details.runtime || 0 // Movies use .runtime
+                runtime: details.runtime || 0, // Movies use .runtime
+                isAnime: getAnimeClassification({ ...details, media_type: 'movie' })
             };
         }
         
@@ -1407,7 +1561,8 @@ async function resolveMedia(title, year) {
                 id: tvId, 
                 type: 'tv', 
                 // TV shows use episode_run_time (an array)
-                runtime: details.episode_run_time ? details.episode_run_time[0] : 0 
+                runtime: details.episode_run_time ? details.episode_run_time[0] : 0,
+                isAnime: getAnimeClassification({ ...details, media_type: 'tv' })
             };
         }
     } catch (e) {

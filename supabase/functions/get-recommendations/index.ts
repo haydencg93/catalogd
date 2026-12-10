@@ -72,21 +72,36 @@ serve(async (req) => {
     // 2. Create Target Vibe with Safety Checks (Uses Helper)
     const targetVector = calculateAverageVector(qdrantPoints, 384);
 
-    // 3. Bulletproof Filter Syntax
-    const typeConditions = desiredOutputs.map((type: string) => ({
+    // 3. Filter candidates by requested output.
+    // Keep Qdrant filtering to indexed media_type values. The is_anime flag is
+    // evaluated after retrieval so old points without the flag stay readable
+    // and no extra Qdrant payload index is required.
+    const selectedTypes = new Set<string>();
+
+    for (const type of desiredOutputs) {
+        if (type === 'anime') {
+            selectedTypes.add('movie');
+            selectedTypes.add('tv');
+        } else {
+            selectedTypes.add(type);
+        }
+    }
+
+    const typeConditions = Array.from(selectedTypes).map(type => ({
         key: "media_type",
         match: { value: type }
     }));
 
+    const includesAnime = desiredOutputs.includes('anime');
+    const includesAll = desiredOutputs.includes('all');
+
     const searchResults = await qdrant.query('movies', {
-        query: targetVector, 
-        limit: 100,
+        query: targetVector,
+        // Anime is a subset of movie/tv, so retrieve extra candidates when it
+        // is requested before filtering by payload.
+        limit: includesAnime ? 300 : 100,
         filter: {
-            must: [
-                {
-                    should: typeConditions
-                }
-            ],
+            should: typeConditions,
             must_not: [
                 {
                     has_id: favoriteIds
@@ -96,11 +111,21 @@ serve(async (req) => {
         with_payload: true
     });
 
-    const pointsArray = searchResults.points || [];
+    const pointsArray = (searchResults.points || []).filter(res => {
+        const isAnime = res.payload?.is_anime === true;
+        const mediaType = res.payload?.media_type;
+
+        // Anime is a view over movie/tv. Confirmed anime belongs only to the
+        // Anime output; Movie/TV outputs exclude it.
+        if (isAnime) return includesAnime;
+
+        return includesAll || desiredOutputs.includes(mediaType);
+    }).slice(0, 100);
     const finalRecs = pointsArray.map(res => ({
         id: res.id,
         title: res.payload?.title || "Unknown Title",
         media_type: res.payload?.media_type || "movie",
+        is_anime: res.payload?.is_anime === true,
         overview: res.payload?.overview || "No overview available.",
         match_percentage: (res.score * 100).toFixed(1)
     }));

@@ -1,7 +1,12 @@
 // Import necessary modules and functions
 import { loadConfig } from './core/config.js';
 import { getSupabaseClient } from './core/supabase.js';
-import { normalizeOpenLibraryId } from './core/media.js';
+import {
+    normalizeOpenLibraryId,
+    getAnimeClassification,
+    getMediaBadgeClass,
+    getMediaBadgeLabel
+} from './core/media.js';
 import { calculateNewRating, formatTag, determineTotalPages, deriveTVScopePayload } from './logic/log-logic.js';
 
 // Load configuration and initialize Supabase client
@@ -16,6 +21,7 @@ let currentRating = 0;
 let albumTracks = [];
 let currentTags = [];
 let mediaReleaseYear = null;
+let currentIsAnime = null;
 
 // Get parameters
 const params = new URLSearchParams(window.location.search);
@@ -61,6 +67,7 @@ async function initLog() {
     if (type === 'book') {
         const res = await fetch(`https://openlibrary.org${normalizeOpenLibraryId(id)}.json`).then(r => r.json());
         document.getElementById('media-title').textContent = res.title;
+        currentIsAnime = null;
         
         // Capture book release year (just grabbing the first 4 characters/digits if it exists)
         mediaReleaseYear = res.first_publish_date ? res.first_publish_date.match(/\d{4}/)?.[0] || null : null;
@@ -100,6 +107,7 @@ async function initLog() {
     } else if (type === 'youtube') {
         const res = await fetch(`https://www.youtube.com/oembed?url=${encodeURIComponent(`https://www.youtube.com/watch?v=${id}`)}&format=json`).then(r => r.json());
         document.getElementById('media-title').textContent = res.title || 'YouTube Video';
+        currentIsAnime = null;
 
         mediaReleaseYear = null;
         
@@ -113,6 +121,7 @@ async function initLog() {
         const res = await fetch(`${PROXY_URL}/api/music?method=getAlbum&artist=${encodeURIComponent(artistName)}&album=${encodeURIComponent(albumName)}`).then(r => r.json());
         
         document.getElementById('media-title').textContent = res.album.name;
+        currentIsAnime = null;
 
         if (res.album?.wiki?.published) {
             const yearMatch = res.album.wiki.published.match(/\d{4}/);
@@ -133,6 +142,7 @@ async function initLog() {
         const res = await fetch(`${PROXY_URL}/api/tmdb/${type}/${id}`).then(r => r.json());
 
         document.getElementById('media-title').textContent = res.title || res.name;
+        currentIsAnime = getAnimeClassification({ ...res, media_type: type });
         
         // Capture Movie/TV release year
         mediaReleaseYear = (res.release_date || res.first_air_date || '').split('-')[0] || null;
@@ -158,6 +168,8 @@ async function initLog() {
             setupDropdowns(res.seasons);
         }
     }
+
+    updateMediaBadge();
 
     if (logId) {
         fetchExistingLogData();
@@ -197,6 +209,21 @@ async function initLog() {
 // ----------------------------------------
 // Media-Specific Routing
 // ----------------------------------------
+function updateMediaBadge() {
+    const badge = document.getElementById('log-media-badge');
+    if (!badge) return;
+
+    if (!['movie', 'tv', 'book', 'album', 'youtube'].includes(type)) {
+        badge.style.display = 'none';
+        return;
+    }
+
+    const badgeItem = { media_type: type, is_anime: currentIsAnime };
+    badge.className = getMediaBadgeClass(badgeItem);
+    badge.textContent = getMediaBadgeLabel(badgeItem);
+    badge.style.display = 'inline-block';
+}
+
 function setupAlbumDropdowns() {
     const scope = document.getElementById('log-scope');
     const trackGroup = document.getElementById('track-input-group');
@@ -269,6 +296,11 @@ async function fetchExistingLogData() {
         .single();
 
     if (log) {
+        if (typeof log.is_anime === 'boolean') {
+            currentIsAnime = log.is_anime;
+            updateMediaBadge();
+        }
+
         // Fill Rating
         currentRating = log.rating;
         updateStarUI();
@@ -535,6 +567,10 @@ async function saveLog() {
                 is_rewatch: isRewatch,
                 runtime: currentMediaRuntime 
             };
+
+            if (type === 'movie' || type === 'tv') {
+                payload.is_anime = currentIsAnime;
+            }
 
             if (type === 'tv') {
                 currentScopeValue = document.getElementById('log-scope').value;

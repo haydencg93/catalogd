@@ -302,7 +302,11 @@ async function processUserQueue(config, i, totalQueueLength) {
     
     try {
         let query = supabase.from('media_logs').select('*').eq('user_id', config.user_id);
-        if (config.media_type !== 'all') query = query.eq('media_type', config.media_type);
+        if (config.media_type === 'anime') {
+            query = query.in('media_type', ['movie', 'tv']).eq('is_anime', true);
+        } else if (config.media_type !== 'all') {
+            query = query.eq('media_type', config.media_type);
+        }
         const { data: rawLogs } = await query;
 
         console.log(`${label} — fetched ${rawLogs ? rawLogs.length : 0} raw log(s)`);

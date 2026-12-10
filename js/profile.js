@@ -9,6 +9,7 @@ import {
     renderMediaBadge,
     getMediaBadgeClass,
     getMediaBadgeLabel,
+    resolveAnimeClassification,
     MEDIA_FILTER_LABELS,
 } from "./core/media.js";
 import { socialLogoSvgs as exactSocialLogoSvgs } from "./components/socialIcons.js";
@@ -901,10 +902,36 @@ window.filterPeople = (type) => {
     }
 };
 
-window.filterFandoms = (type) => {
+async function classifyMissingFandomAnime() {
+    const pending = allFandoms.filter(
+        (fandom) =>
+            ["movie", "tv"].includes(fandom.media_type) &&
+            typeof fandom.is_anime !== "boolean",
+    );
+
+    if (pending.length === 0) return;
+
+    await Promise.all(
+        pending.map(async (fandom) => {
+            fandom.is_anime = await resolveAnimeClassification(
+                PROXY_URL,
+                fandom.media_type,
+                fandom.media_id,
+            );
+        }),
+    );
+}
+
+window.filterFandoms = async (type) => {
     currentFandomsCategory = type;
     const fandomsSection = document.getElementById("tab-fandoms");
     if (!fandomsSection) return;
+
+    // Older follow rows have no saved is_anime value. Classify them
+    // only when the Anime filter is opened, so the page load stays fast.
+    if (type === "anime") {
+        await classifyMissingFandomAnime();
+    }
 
     fandomsSection.querySelectorAll("[data-fandom-filter]").forEach((button) => {
         button.classList.toggle("active", button.dataset.fandomFilter === type);

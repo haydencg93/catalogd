@@ -1,7 +1,13 @@
 // Import necessary modules and functions
 import { loadConfig } from './core/config.js';
 import { getSupabaseClient } from './core/supabase.js';
-import { normalizeOpenLibraryId } from './core/media.js';
+import {
+    normalizeOpenLibraryId,
+    getAnimeClassification,
+    getMediaBadgeClass,
+    getMediaBadgeLabel,
+    classifyTMDBItems
+} from './core/media.js';
 
 // Load configuration and initialize Supabase client
 let PROXY_URL = '';
@@ -365,7 +371,11 @@ async function createListCard(item, index, listType) {
         details.poster = customArt.custom_poster;
     }
 
-    let badgeHtml = `<span class="badge badge-${item.media_type}">${item.media_type}</span>`;
+    const badgeItem = { media_type: item.media_type, is_anime: details.is_anime };
+    const badgeType = getMediaBadgeLabel(badgeItem);
+    let badgeHtml = ['movie', 'tv', 'book', 'album', 'youtube'].includes(item.media_type)
+        ? `<span class="${getMediaBadgeClass(badgeItem)}">${badgeType}</span>`
+        : `<span class="badge badge-${item.media_type}">${item.media_type}</span>`;
     let metaHtml = '';
 
     if (['character', 'author', 'artist', 'actor', 'crew', 'person', 'other', 'fandom', 'collection'].includes(item.media_type)) {
@@ -621,27 +631,30 @@ async function setupSearch() {
             albumRes = await fetch(`${PROXY_URL}/api/music?method=searchAlbums&album=${encodeURIComponent(query)}`).then(r => r.json());
         } catch (e) { console.error("MusicBrainz search failed", e); }
 
-        renderSearchResults(tmdbRes.results, bookRes.docs, albumRes);
+        await renderSearchResults(tmdbRes.results, bookRes.docs, albumRes);
     });
 }
 
-function renderSearchResults(tmdb, books, albums) {
+async function renderSearchResults(tmdb, books, albums) {
     const resultsDiv = document.getElementById('search-results');
     resultsDiv.innerHTML = '';
     resultsDiv.style.display = 'block';
 
-    tmdb?.filter(item => isTiered || item.media_type !== 'person').slice(0, 5).forEach(item => {
+    const classifiedTmdb = await classifyTMDBItems(tmdb || [], PROXY_URL);
+
+    classifiedTmdb.filter(item => isTiered || item.media_type !== 'person').slice(0, 5).forEach(item => {
         const div = document.createElement('div');
         const imgPath = item.poster_path || item.profile_path;
+        const typeLabel = item.is_anime === true ? 'ANIME' : item.media_type.toUpperCase();
         div.className = 'search-result-item';
         div.innerHTML = `
             <img src="https://image.tmdb.org/t/p/w92${imgPath}" data-fallback="placeholder.png">
             <div>
                 <strong>${item.title || item.name}</strong>
-                <div class="meta">${item.media_type.toUpperCase()}</div>
+                <div class="meta">${typeLabel}</div>
             </div>
         `;
-        div.onclick = () => addItem(item.id, item.media_type, item.title || item.name);
+        div.onclick = () => addItem(item.id, item.media_type, item.title || item.name, item.is_anime);
         resultsDiv.appendChild(div);
     });
 
@@ -676,7 +689,7 @@ function renderSearchResults(tmdb, books, albums) {
     });
 }
 
-async function addItem(mediaId, mediaType, mediaTitle) {
+async function addItem(mediaId, mediaType, mediaTitle, isAnime = null) {
     const newRank = isRanked || isTiered ? currentItems.length + 1 : null;
     const newTierRank = isTiered ? 'NS' : 'NS';
     
@@ -687,6 +700,7 @@ async function addItem(mediaId, mediaType, mediaTitle) {
             media_id: String(mediaId), 
             media_type: mediaType,
             media_title: mediaTitle,
+            is_anime: typeof isAnime === 'boolean' ? isAnime : null,
             rank: newRank,
             tier_rank: newTierRank
         });
@@ -742,7 +756,8 @@ async function fetchMediaDetails(item) {
             const res = await fetch(`${PROXY_URL}/api/tmdb/${type}/${id}`).then(r => r.json());
             return {
                 title: item.media_title || res.title || res.name || 'Unknown Title',
-                poster: res.poster_path ? `https://image.tmdb.org/t/p/w500${res.poster_path}` : 'https://placehold.co/500x750/1b2228/9ab?text=No+Image'
+                poster: res.poster_path ? `https://image.tmdb.org/t/p/w500${res.poster_path}` : 'https://placehold.co/500x750/1b2228/9ab?text=No+Image',
+                is_anime: getAnimeClassification({ ...res, media_type: type })
             };
         }
     } catch (e) {

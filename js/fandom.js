@@ -1,6 +1,11 @@
 // Import necessary modules and functions
 import { loadConfig } from './core/config.js';
 import { getSupabaseClient } from './core/supabase.js';
+import {
+    getAnimeClassification,
+    getMediaBadgeClass,
+    getMediaBadgeLabel
+} from './core/media.js';
 
 // Load configuration and initialize Supabase client
 let PROXY_URL = '';
@@ -8,6 +13,7 @@ let supabaseClient = null;
 
 // Global vars
 let currentUser = null;
+let currentFandomIsAnime = null;
 const params = new URLSearchParams(window.location.search);
 let allFandomCharacters = [];
 
@@ -79,6 +85,18 @@ async function initFandomPage() {
                 }
                 // Capture the real title
                 overrideTitle = tmdbRes.title || tmdbRes.name;
+
+                // Store the centralized classification so the badge and the
+                // follow button use the same value.
+                currentFandomIsAnime = getAnimeClassification({
+                    ...tmdbRes,
+                    media_type: mediaType
+                });
+
+                updateFandomBadge({
+                    media_type: mediaType,
+                    is_anime: currentFandomIsAnime
+                });
             } catch (e) { console.warn("TMDB fetch failed."); }
         }
 
@@ -775,6 +793,20 @@ async function applyCustomFandomArt() {
     }
 }
 
+function updateFandomBadge(item) {
+    const badge = document.getElementById('fandom-badge');
+    if (!badge || !item) return;
+
+    if (item.is_anime !== true || !['movie', 'tv'].includes(item.media_type)) {
+        badge.style.display = 'none';
+        return;
+    }
+
+    badge.className = getMediaBadgeClass(item);
+    badge.textContent = getMediaBadgeLabel(item);
+    badge.style.display = 'inline-block';
+}
+
 async function setupFandomFollowBtn(title, imageUrl) {
     const btn = document.getElementById('follow-fandom-btn');
     if (!currentUser) {
@@ -832,6 +864,7 @@ async function setupFandomFollowBtn(title, imageUrl) {
                     user_id: currentUser.id,
                     media_id: String(mediaId),
                     media_type: mediaType,
+                    is_anime: currentFandomIsAnime,
                     title: title,
                     image_url: imageUrl
                 });

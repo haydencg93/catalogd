@@ -4215,6 +4215,7 @@ window.toggleListItem = async (listId, mediaId, mediaType, btnElement) => {
             list_id: listId,
             media_id: String(mediaId),
             media_type: mediaType,
+            is_anime: globalData.is_anime,
             media_title: globalData.title,
         });
 

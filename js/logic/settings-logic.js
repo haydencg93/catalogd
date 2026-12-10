@@ -86,6 +86,9 @@ export function buildImportPayload(userId, mediaInfo, title, watchedDate, rowRat
         is_rewatch: isRewatch,
         created_at: new Date().toISOString()
     };
+    if (typeof mediaInfo.isAnime === 'boolean') {
+        payload.is_anime = mediaInfo.isAnime;
+    }
     if (existingId) {
         payload.id = existingId;
     }

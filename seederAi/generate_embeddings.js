@@ -41,7 +41,7 @@ async function runUnifiedPipeline() {
         const { data: movies, error: fetchError } = await supabase
             .from("global_movies")
             .select(
-                "tmdb_id, title, tags, overview, media_type, popularity, release_year, characters",
+                "tmdb_id, title, tags, overview, media_type, is_anime, popularity, release_year, characters",
             )
             .not("tags", "is", null)
             .eq("is_embedded", false)
@@ -83,6 +83,7 @@ async function runUnifiedPipeline() {
                                 characters: movie.characters,
                                 overview: movie.overview,
                                 media_type: movie.media_type,
+                                is_anime: movie.is_anime === true,
                                 popularity: movie.popularity,
                                 release_year: movie.release_year,
                             },
