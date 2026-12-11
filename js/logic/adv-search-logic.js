@@ -107,7 +107,7 @@ export function buildDiscoverUrls(
     filters,
     currentPage,
     proxyUrl,
-    animeSubfilter = 'all',
+    animeFormats = new Set(['movie', 'tv']),
 ) {
     const urls = [];
     const seenUrls = new Set();
@@ -139,13 +139,13 @@ export function buildDiscoverUrls(
         .forEach((mediaType) => addMediaRequests(mediaType));
 
     if (selectedTypes.includes('anime')) {
-        const animeTypes = animeSubfilter === 'movie'
-            ? ['movie']
-            : animeSubfilter === 'tv'
-              ? ['tv']
-              : ['movie', 'tv'];
+        const selectedAnimeFormats = animeFormats instanceof Set
+            ? animeFormats
+            : new Set(animeFormats || ['movie', 'tv']);
 
-        animeTypes.forEach((mediaType) => addMediaRequests(mediaType, { anime: !textQuery }));
+        ['movie', 'tv']
+            .filter((mediaType) => selectedAnimeFormats.has(mediaType))
+            .forEach((mediaType) => addMediaRequests(mediaType, { anime: !textQuery }));
     }
 
     return urls;

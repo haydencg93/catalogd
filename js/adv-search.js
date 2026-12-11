@@ -29,7 +29,7 @@ let currentPage = 1;
 
 // Active Selections
 const activeTypes = new Set(['movie']); // Default to movie
-let activeAnimeSubfilter = 'all';
+const activeAnimeFormats = new Set(['movie', 'tv']);
 const activeMovieDurations = new Set();
 const activeTvDurations = new Set();
 const activeProviders = new Set();
@@ -51,7 +51,8 @@ const findBtn = document.getElementById('find-matches-btn');
 const loadMoreBtn = document.getElementById('load-more-btn');
 const resultsGrid = document.getElementById('results-grid');
 const loader = document.getElementById('adv-search-loader');
-const animeSubfilterSection = document.getElementById('anime-subfilter-section');
+const animeFormatSection = document.getElementById('anime-format-section');
+const animeFormatContainer = document.getElementById('anime-format-container');
 
 // ----------------------------------------
 // Initizalization
@@ -95,11 +96,18 @@ async function initAdvSearch() {
         findBtn.addEventListener('click', () => executeSearch(false));
         loadMoreBtn.addEventListener('click', () => executeSearch(true));
 
-        document.querySelectorAll('[data-anime-subfilter]').forEach((button) => {
-            button.addEventListener('click', () => {
-                activeAnimeSubfilter = button.dataset.animeSubfilter;
-                updateDurationVisibility();
-            });
+        animeFormatContainer?.addEventListener('click', (e) => {
+            const button = e.target.closest('[data-anime-format]');
+            if (!button) return;
+
+            const format = button.dataset.animeFormat;
+            if (activeAnimeFormats.has(format)) {
+                activeAnimeFormats.delete(format);
+            } else {
+                activeAnimeFormats.add(format);
+            }
+
+            updateDurationVisibility();
         });
         
         // Event Delegation for all interactive pills
@@ -310,19 +318,19 @@ window.toggleKeywordPill = toggleKeywordPill;
 function updateDurationVisibility() {
     const hasAnime = activeTypes.has('anime');
 
-    // Anime can be a film or a show. The sub-filter decides which
-    // duration controls apply.
-    const hasMovie =
-        activeTypes.has('movie') ||
-        (hasAnime && activeAnimeSubfilter !== 'tv');
-    const hasTv =
-        activeTypes.has('tv') ||
-        (hasAnime && activeAnimeSubfilter !== 'movie');
+    // Anime can be a film or a show. Each selected format controls
+    // its own duration options.
+    const hasAnimeMovie = hasAnime && activeAnimeFormats.has('movie');
+    const hasAnimeTv = hasAnime && activeAnimeFormats.has('tv');
+    const hasMovie = activeTypes.has('movie') || hasAnimeMovie;
+    const hasTv = activeTypes.has('tv') || hasAnimeTv;
 
-    if (animeSubfilterSection) {
-        animeSubfilterSection.style.display = hasAnime ? 'block' : 'none';
-        animeSubfilterSection.querySelectorAll('[data-anime-subfilter]').forEach((button) => {
-            button.classList.toggle('active', button.dataset.animeSubfilter === activeAnimeSubfilter);
+    if (animeFormatSection) {
+        animeFormatSection.style.display = hasAnime ? 'block' : 'none';
+        animeFormatContainer?.querySelectorAll('[data-anime-format]').forEach((button) => {
+            const selected = activeAnimeFormats.has(button.dataset.animeFormat);
+            button.classList.toggle('active', selected);
+            button.setAttribute('aria-pressed', String(selected));
         });
     }
 
@@ -347,16 +355,17 @@ function matchesSelectedTypes(item) {
     // A selected raw type always passes.
     if (activeTypes.has(type)) return true;
 
-    if (!activeTypes.has('anime')) return false;
-    if (item.is_anime !== true) return false;
+    if (!activeTypes.has('anime') || item.is_anime !== true) return false;
 
-    if (activeAnimeSubfilter === 'all') return true;
-    return activeAnimeSubfilter === type;
+    return activeAnimeFormats.has(type);
 }
 
 // Filter & Search Logic
 async function executeSearch(isLoadMore = false) {
     if (activeTypes.size === 0) return alert("Please select at least one format (Movie, TV Show or Anime).");
+    if (activeTypes.has('anime') && activeAnimeFormats.size === 0) {
+        return alert("Please select at least one Anime Format: Movies or TV Shows.");
+    }
     
     if (!isLoadMore) {
         currentPage = 1;
@@ -400,7 +409,7 @@ async function executeSearch(isLoadMore = false) {
             filters,
             currentPage,
             PROXY_URL,
-            activeAnimeSubfilter
+            activeAnimeFormats
         );
         const fetchPromises = requests.map(req => 
             fetch(req.url)
@@ -460,8 +469,8 @@ async function executeCharacterSearch(characterQuery, textQuery, filters) {
         if (activeTypes.has('movie')) queryTypes.add('movie');
         if (activeTypes.has('tv')) queryTypes.add('tv');
         if (activeTypes.has('anime')) {
-            if (activeAnimeSubfilter !== 'tv') queryTypes.add('movie');
-            if (activeAnimeSubfilter !== 'movie') queryTypes.add('tv');
+            if (activeAnimeFormats.has('movie')) queryTypes.add('movie');
+            if (activeAnimeFormats.has('tv')) queryTypes.add('tv');
         }
 
         if (queryTypes.size > 0) {

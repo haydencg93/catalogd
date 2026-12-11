@@ -2201,10 +2201,10 @@ window.loadSimilar = async function (filterType = "all") {
         let desiredOutputs;
 
         if (filterType === "all") {
-            desiredOutputs = ["movie", "tv", "book"];
+            desiredOutputs = ["movie", "tv", "anime", "book"];
         } else if (filterType === "anime") {
-            // Anime is not a separate backend media type.
-            desiredOutputs = ["movie", "tv"];
+            // Anime is a separate output selector in the recommendation function.
+            desiredOutputs = ["anime"];
         } else {
             desiredOutputs = [filterType];
         }

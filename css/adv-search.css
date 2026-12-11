@@ -105,6 +105,29 @@
     box-shadow: 0 0 10px var(--accent-glow);
 }
 
+.anime-format-section {
+    margin-top: 12px;
+}
+
+.anime-format-label {
+    margin-bottom: 8px;
+    color: #678;
+    font-size: 0.72rem;
+}
+
+.anime-format-grid {
+    width: fit-content;
+    max-height: none;
+    overflow: visible;
+    gap: 8px;
+    padding: 8px 10px;
+}
+
+.anime-format-pill {
+    padding: 5px 12px;
+    font-size: 0.78rem;
+}
+
 .pill-logo {
     width: 20px;
     height: 20px;
