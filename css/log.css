@@ -15,6 +15,27 @@
     box-shadow: 0 10px 30px rgba(0,0,0,0.3);
 }
 
+.log-title-group {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+    margin-bottom: 20px;
+}
+
+.log-title-group #media-title {
+    margin: 0;
+}
+
+/* The global .badge is absolutely positioned for poster cards.
+   Reset it here so it flows below the media title. */
+#log-media-badge {
+    position: static;
+    padding: 4px 10px;
+    font-size: 0.75rem;
+    line-height: 1.2;
+}
+
 #log-scope, #season-select, #episode-select, #watched-date, #log-tags-input {
     width: 100%;
     background: rgba(0, 0, 0, 0.4);

@@ -221,7 +221,7 @@ function updateMediaBadge() {
     const badgeItem = { media_type: type, is_anime: currentIsAnime };
     badge.className = getMediaBadgeClass(badgeItem);
     badge.textContent = getMediaBadgeLabel(badgeItem);
-    badge.style.display = 'inline-block';
+    badge.style.display = 'inline-flex';
 }
 
 function setupAlbumDropdowns() {
