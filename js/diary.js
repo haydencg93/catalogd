@@ -655,18 +655,9 @@ document.addEventListener('error', (event) => {
 }, true);
 
 window.onclick = (event) => {
-    // 1. Review Modal Logic
     const modal = document.getElementById('review-modal');
     if (event.target == modal) {
         modal.style.display = 'none';
-    }
-
-    // 2. Profile Dropdown Logic
-    const dropdown = document.getElementById('dropdown-content');
-    const trigger = document.querySelector('.profile-trigger');
-    if (dropdown && trigger && event.target !== trigger && !trigger.contains(event.target) && !dropdown.contains(event.target)) {
-        dropdown.style.display = 'none';
-        trigger.classList.remove('active');
     }
 };
 

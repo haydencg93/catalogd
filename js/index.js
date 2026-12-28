@@ -5,6 +5,7 @@ import "./components/AppLoader.js";
 import { loadConfig as fetchConfig } from "./core/config.js";
 import { getSupabaseClient } from "./core/supabase.js";
 import { normalizeOpenLibraryId, filterMediaItems, renderMediaBadge } from "./core/media.js";
+import { createDialog } from "./core/motion.js";
 
 import {
     INDEX_TRENDING_LIMIT,
@@ -41,7 +42,7 @@ let contentRequestId = 0;
 let activeContentController = null;
 const customImgsMap = new Map();
 let userStreamingProviderIds = [];
-const fallbackGradient = "linear-gradient(135deg, #2a2f3a, #1b1f27)";
+const fallbackGradient = "var(--media-fallback)";
 const waitMs = (ms) => new Promise((res) => setTimeout(res, ms));
 
 // DOM element queiries
@@ -61,6 +62,12 @@ const authUsername = document.getElementById("auth-username");
 const authReferral = document.getElementById("auth-referral");
 const authRetype = document.getElementById("auth-retype");
 const signupFields = document.getElementById("signup-fields");
+const authDialog = createDialog(authModal, { initialFocus: authEmail });
+
+function setMediaDeckVisible(isVisible) {
+    const mediaDeck = document.getElementById("media-deck");
+    if (mediaDeck) mediaDeck.style.display = isVisible ? "" : "none";
+}
 
 // ----------------------------------------
 // Initialization and Config
@@ -420,7 +427,7 @@ async function loadTabContent(type, subtype = currentAnimeSubfilter) {
     // 1. CLEAR PREVIOUS CONTENT AND SHOW LOADER
     // =========================================
     document.getElementById("section-title").style.display = "none";
-    document.querySelector(".filter-nav").style.display = "flex";
+    setMediaDeckVisible(true);
     syncAnimeSubfilters();
 
     // Hide the entire feed before preparing new content.
@@ -569,7 +576,6 @@ async function loadTabContent(type, subtype = currentAnimeSubfilter) {
 async function unifiedSearch(query) {
     const signal = beginContentRequest().signal;
     const requestId = ++contentRequestId;
-    const filterNav = document.querySelector(".filter-nav");
     const filterValue = document.getElementById("search-filter").value;
     const sectionTitle = document.getElementById("section-title");
 
@@ -577,7 +583,7 @@ async function unifiedSearch(query) {
         const url = new URL(window.location);
         url.searchParams.delete("search");
         window.history.pushState({}, "", url);
-        if (filterNav) filterNav.style.display = "flex";
+        setMediaDeckVisible(true);
         if (currentTab === "youtube") {
             switchTab("youtube");
         } else {
@@ -597,9 +603,7 @@ async function unifiedSearch(query) {
         return;
     }
 
-    if (filterNav) {
-        filterNav.style.display = "none";
-    }
+    setMediaDeckVisible(false);
 
     const animeNav = document.getElementById("anime-subfilters");
     if (animeNav) {
@@ -1229,36 +1233,36 @@ function maybeShowServicesNudge(isCurrent = () => true) {
 
             const modal = document.createElement("div");
             modal.id = "services-nudge-modal";
-
-            modal.style.cssText =
-                "position: fixed; inset: 0; background: rgba(0,0,0,0.85); display: flex; justify-content: center; align-items: center; z-index: 9999; backdrop-filter: blur(5px);";
-
+            modal.className = "modal-overlay";
             modal.innerHTML = `
-            <div class="auth-card" style="max-width: 380px; background: #1b2228; padding: 40px; border-radius: 16px; text-align: center; border: 1px solid #2c3440; box-shadow: 0 20px 40px rgba(0,0,0,0.6);">
-                <h2 style="margin-top:0; color: #fff;">Get Picks You Can Watch</h2>
-                <p class="meta" style="margin-bottom: 25px; color: #9ab; line-height: 1.5; font-size: 0.95rem;">
+            <div class="auth-card services-nudge-card" role="dialog" aria-modal="true" aria-labelledby="services-nudge-title">
+                <h2 id="services-nudge-title">Get Picks You Can Watch</h2>
+                <p class="meta services-nudge-text">
                     Add your streaming services in Settings so your "For You" recommendations
                     only include movies and shows available on platforms you actually have.
                 </p>
-                <button id="services-nudge-goto" class="primary-btn" style="background: var(--accent); color: #000; border: none; padding: 12px 20px; border-radius: 20px; font-weight: bold; cursor: pointer; width: 100%; font-size: 1rem; transition: transform 0.2s;">Go to Settings</button>
-                <p id="services-nudge-dismiss" style="color:#9ab; cursor:pointer; font-size:0.85rem; margin-top:20px; text-decoration: underline; transition: color 0.2s;">Maybe later</p>
+                <button id="services-nudge-goto" type="button" class="primary-btn">Go to Settings</button>
+                <button id="services-nudge-dismiss" type="button" class="text-link-btn nudge-dismiss-btn">Maybe later</button>
             </div>
         `;
             document.body.appendChild(modal);
 
-            document.getElementById("services-nudge-goto").onclick = () => {
-                window.location.href = "settings.html";
-            };
-            document.getElementById("services-nudge-dismiss").onclick = () => {
-                localStorage.setItem("catalogd_services_nudge_dismissed", "true");
-                modal.remove();
-            };
+            const gotoButton = modal.querySelector("#services-nudge-goto");
+            const dismissButton = modal.querySelector("#services-nudge-dismiss");
+            const dialog = createDialog(modal, {
+                initialFocus: gotoButton,
+                onClosed: () => {
+                    localStorage.setItem("catalogd_services_nudge_dismissed", "true");
+                    dialog.destroy();
+                    modal.remove();
+                },
+            });
 
-            // Add native hover effects to the dismiss text
-            document.getElementById("services-nudge-dismiss").onmouseover = (e) =>
-                (e.target.style.color = "#fff");
-            document.getElementById("services-nudge-dismiss").onmouseout = (e) =>
-                (e.target.style.color = "#9ab");
+            gotoButton.addEventListener("click", () => {
+                window.location.href = "settings.html";
+            });
+            dismissButton.addEventListener("click", () => dialog.close());
+            dialog.open();
         })
         .catch((err) => {
             console.warn("Nudge check failed:", err);
@@ -1268,9 +1272,19 @@ function maybeShowServicesNudge(isCurrent = () => true) {
 // =========================================
 // INDEX IMAGE PREPARATION
 // =========================================
-const indexPosterFallback = `data:image/svg+xml;charset=UTF-8,${encodeURIComponent(
-    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 750"><rect width="500" height="750" fill="#1b2228"/><text x="250" y="375" text-anchor="middle" fill="#9ab" font-size="26" font-family="sans-serif">No Image</text></svg>',
-)}`;
+function getIndexPosterFallback() {
+    const isLight = document.documentElement.dataset.theme === "light";
+    const background = isLight ? "#e2e6f0" : "#1b2228";
+    const text = isLight ? "#4b5262" : "#9ab";
+    return `data:image/svg+xml;charset=UTF-8,${encodeURIComponent(
+        `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 750"><rect width="500" height="750" fill="${background}"/><text x="250" y="375" text-anchor="middle" fill="${text}" font-size="26" font-family="sans-serif">No Image</text></svg>`,
+    )}`;
+}
+
+function applyPosterFallback(image) {
+    image.dataset.posterFallback = "true";
+    image.src = getIndexPosterFallback();
+}
 
 function waitForIndexImage(image, signal, timeout = 12000) {
     if (signal.aborted) {
@@ -1352,7 +1366,7 @@ async function prepareIndexImages(root, signal) {
                 // Use a local placeholder instead
                 // of requesting another external image.
 
-                image.src = indexPosterFallback;
+                applyPosterFallback(image);
 
                 await waitForIndexImage(image, signal, 2000);
             }
@@ -1407,7 +1421,7 @@ function renderResults(items, targetGrid = resultsGrid, prepareImages = false) {
             </div>
             <div class="media-info">
                 <div class="title">${item.title}</div>
-                ${item.author ? `<div class="meta" style="color: var(--accent); font-weight: 500;">${item.author}</div>` : ""}
+                ${item.author ? `<div class="meta author">${item.author}</div>` : ""}
                 <div class="meta">${item.year || ""}</div>
             </div>`;
         const poster = card.querySelector("img");
@@ -1417,14 +1431,18 @@ function renderResults(items, targetGrid = resultsGrid, prepareImages = false) {
                 "error",
 
                 () => {
-                    poster.src = indexPosterFallback;
+                    applyPosterFallback(poster);
                 },
 
                 { once: true },
             );
         }
 
-        poster.src = finalImage || indexPosterFallback;
+        if (finalImage) {
+            poster.src = finalImage;
+        } else {
+            applyPosterFallback(poster);
+        }
 
         targetGrid.appendChild(card);
     });
@@ -1594,11 +1612,7 @@ window.switchTab = function (type) {
         button.setAttribute("aria-pressed", String(active));
     });
 
-    const filterNav = document.querySelector(".filter-nav");
-
-    if (filterNav) {
-        filterNav.style.display = "flex";
-    }
+    setMediaDeckVisible(true);
 
     syncAnimeSubfilters();
 
@@ -1637,38 +1651,6 @@ window.switchTab = function (type) {
     }
 };
 
-document.addEventListener("mousemove", (e) => {
-    // Only run this animation if the screen width is greater than 768px (Desktop)
-    if (window.innerWidth <= 768) return;
-
-    const cards = document.querySelectorAll(".media-card");
-
-    cards.forEach((card) => {
-        const rect = card.getBoundingClientRect();
-        const x = e.clientX - rect.left; // Mouse position inside card
-        const y = e.clientY - rect.top;
-
-        // Calculate tilt
-        const centerX = rect.width / 2;
-        const centerY = rect.height / 2;
-        const rotateX = (y - centerY) / 20; // Adjust 20 for intensity
-        const rotateY = (centerX - x) / 20;
-
-        card.style.transform = `perspective(1000px) rotateX(${rotateX}deg) rotateY(${rotateY}deg) scale(1.02)`;
-    });
-});
-
-// Reset tilt when mouse leaves
-document.addEventListener("mouseleave", () => {
-    // Only run this animation if the screen width is greater than 768px (Desktop)
-    if (window.innerWidth <= 768) return;
-
-    const cards = document.querySelectorAll(".media-card");
-    cards.forEach((card) => {
-        card.style.transform = "perspective(1000px) rotateX(0deg) rotateY(0deg) scale(1)";
-    });
-});
-
 authConfirmBtn.addEventListener("click", handleAuth);
 closeModal.addEventListener("click", closeAuthModal);
 document.querySelectorAll("[data-navigation]").forEach((button) => {
@@ -1690,12 +1672,20 @@ document.getElementById("forgot-password-link")?.addEventListener("click", handl
 authSwitch.addEventListener("click", toggleAuthMode);
 
 // Auth Modal
-function openAuthModal() {
-    authModal.style.display = "flex";
+function openAuthModal(trigger) {
+    const target = trigger instanceof HTMLElement ? trigger : document.getElementById("login-btn");
+    authDialog.open(target);
 }
+
 function closeAuthModal() {
-    authModal.style.display = "none";
+    authDialog.close();
 }
+
+window.addEventListener("catalogd:themechange", () => {
+    document.querySelectorAll('img[data-poster-fallback="true"]').forEach((image) => {
+        image.src = getIndexPosterFallback();
+    });
+});
 
 function toggleAuthMode() {
     isSignUpMode = !isSignUpMode;

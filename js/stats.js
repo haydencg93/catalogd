@@ -588,31 +588,7 @@ function renderMilestones(logs) {
 // ----------------------------------------
 // Event Delegation
 // ----------------------------------------
-window.toggleProfileDropdown = function(event) {
-    if (event) event.stopPropagation();
-    const content = document.getElementById('dropdown-content');
-    const trigger = document.querySelector('.profile-trigger');
-    if (!content || !trigger) return;
-    
-    const isVisible = content.style.display === 'block';
-    content.style.display = isVisible ? 'none' : 'block';
-    trigger.classList.toggle('active', !isVisible);
-};
-
-window.onclick = function(event) {
-    const dropdown = document.getElementById('dropdown-content');
-    const trigger = document.querySelector('.profile-trigger');
-    if (dropdown && trigger && event.target !== trigger && !trigger.contains(event.target) && !dropdown.contains(event.target)) {
-        dropdown.style.display = 'none';
-        trigger.classList.remove('active');
-    }
-};
-
-window.signOut = async function() {
-    await supabaseClient.auth.signOut();
-    window.location.href = 'index.html';
-};
-
+// The shared header owns the profile menu and sign out.
 window.requestStatsUpdate = async () => {
     const btn = document.getElementById('refresh-stats-btn');
     const status = document.getElementById('refresh-status');
