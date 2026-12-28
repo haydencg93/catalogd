@@ -2,7 +2,7 @@
 import { loadConfig } from './core/config.js';
 import { getSupabaseClient } from './core/supabase.js';
 import './components/AppLoader.js';
-import { debounce, waitForImages } from './core/utils.js';
+import { debounce } from './core/utils.js';
 import {
     deduplicateResults,
     applyTextFilter,
@@ -126,7 +126,6 @@ async function initAdvSearch() {
                 if (group) togglePill(pill, group);
             }
         });
-        await waitForImages(pageContent);
         pageLoader.stop();
         pageContent.hidden = false;
         pageContent.setAttribute('aria-busy', 'false');
@@ -434,7 +433,6 @@ async function executeSearch(isLoadMore = false) {
             resultsGrid.innerHTML = '<p class="meta" style="grid-column: 1/-1; text-align:center;">No matches found. Try widening your filters!</p>';
         } else if (finalResults.length > 0) {
             renderResults(finalResults);
-            await waitForImages(resultsGrid);
             if (finalResults.length >= (textQuery ? 5 : 10)) loadMoreBtn.style.display = 'inline-block';
         }
     } catch (err) {
@@ -656,7 +654,6 @@ async function renderQdrantResults(items) {
     });
 
     await Promise.all(posterPromises);
-    await waitForImages(resultsGrid);
 }
 
 function updateSelectedKeywordsUI() {

@@ -145,9 +145,11 @@ export class AppHeader extends HTMLElement {
         const avatar = this.querySelector("#nav-avatar");
         const signOutBtn = this.querySelector("#sign-out-btn");
 
+        // Read the saved session first so the header does not wait on a network call.
         const {
-            data: { user },
-        } = await supabaseClient.auth.getUser();
+            data: { session },
+        } = await supabaseClient.auth.getSession();
+        const user = session?.user ?? null;
         this.user = user; // Store internally in case needed later via document.querySelector('app-header').user
 
         if (user) {

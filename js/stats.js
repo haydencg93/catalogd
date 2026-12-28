@@ -9,7 +9,7 @@ import {
     calculateBasicStats
 } from './logic/stats-logic.js';
 import { classifyTMDBItems } from './core/media.js';
-import { waitForImages, withSectionLoader } from './core/utils.js';
+import { withSectionLoader } from './core/utils.js';
 
 // Load configuration and initialize Supabase client
 let supabaseClient = null;
@@ -93,7 +93,6 @@ async function initStats() {
         }
 
         await window.switchStatsDepth('all-time'); // Initialize UI
-        await waitForImages(pageContent);
         pageLoader.stop();
         pageContent.hidden = false;
         pageContent.setAttribute('aria-busy', 'false');
@@ -255,7 +254,6 @@ async function loadStatsData(message = 'Crunching the numbers...') {
     await withSectionLoader({
         loader: statsLoader,
         hide: [statsContent],
-        roots: [statsContent],
         message,
         task: async (isCurrent) => {
             await confirmPendingLogClassifications();

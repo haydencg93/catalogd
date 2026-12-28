@@ -24,47 +24,12 @@ export function slugify(name) {
         .replace(/\s+/g, '-');
 }
 
-// Wait for images inside a container to load before revealing page content.
-export function waitForImages(root, timeoutMs = 5000) {
-    if (!root) return Promise.resolve();
-
-    const images = Array.from(root.querySelectorAll("img"));
-
-    return Promise.all(
-        images.map((img) => {
-            if (!img.getAttribute("src")) return Promise.resolve();
-
-            img.loading = "eager";
-
-            if (img.complete) return Promise.resolve();
-
-            return new Promise((resolve) => {
-                const finish = () => {
-                    clearTimeout(timer);
-                    img.removeEventListener("load", finish);
-                    img.removeEventListener("error", finish);
-                    resolve();
-                };
-                const timer = setTimeout(finish, timeoutMs);
-                img.addEventListener("load", finish, { once: true });
-                img.addEventListener("error", finish, { once: true });
-            });
-        }),
-    );
-}
-
 const sectionLoaderState = new WeakMap();
 
 // Show a loader while a section refreshes, then reveal it again when ready.
 // If a newer refresh starts first, only the newest refresh reveals the section.
-export async function withSectionLoader({
-    loader,
-    hide = [],
-    roots = [],
-    message = "Loading...",
-    task,
-    timeoutMs = 5000,
-}) {
+// Images load in the background so they never hold up the content.
+export async function withSectionLoader({ loader, hide = [], message = "Loading...", task }) {
     if (!loader) {
         return task(() => true);
     }
@@ -89,15 +54,7 @@ export async function withSectionLoader({
     loader.start(message);
 
     try {
-        const result = await task(isCurrent);
-
-        if (isCurrent()) {
-            for (const root of roots.filter(Boolean)) {
-                await waitForImages(root, timeoutMs);
-            }
-        }
-
-        return result;
+        return await task(isCurrent);
     } finally {
         if (isCurrent()) {
             loader.stop();

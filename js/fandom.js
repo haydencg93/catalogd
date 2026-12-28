@@ -8,7 +8,6 @@ import {
     getMediaBadgeLabel,
     resolveAnimeClassification,
 } from './core/media.js';
-import { waitForImages } from './core/utils.js';
 
 // Load configuration and initialize Supabase client
 let PROXY_URL = '';
@@ -1077,7 +1076,6 @@ const fandomContent = document.getElementById('fandom-content');
 async function initFandomPage() {
     try {
         await loadFandomPage();
-        await waitForImages(fandomContent);
         fandomLoader.stop();
         fandomContent.hidden = false;
         fandomContent.setAttribute('aria-busy', 'false');

@@ -2,7 +2,7 @@
 import { loadConfig } from './core/config.js';
 import { getSupabaseClient } from './core/supabase.js';
 import './components/AppLoader.js';
-import { debounce, waitForImages } from './core/utils.js';
+import { debounce } from './core/utils.js';
 import {
     splitProviders, 
     sortLanguages, 
@@ -354,7 +354,6 @@ async function initSettings() {
     safeClick('save-services-btn', saveAllProfileData);
 
     setupFavoritesSearch();
-    await waitForImages(pageContent);
     pageLoader.stop();
     pageContent.hidden = false;
     pageContent.setAttribute('aria-busy', 'false');

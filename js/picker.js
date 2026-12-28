@@ -2,7 +2,6 @@
 import { loadConfig } from './core/config.js';
 import { getSupabaseClient } from './core/supabase.js';
 import './components/AppLoader.js';
-import { waitForImages } from './core/utils.js';
 import {
     normalizeOpenLibraryId,
     getAnimeClassification,
@@ -63,7 +62,6 @@ async function initPicker() {
         supabaseClient = await getSupabaseClient();
 
         await setupHeaderAndUser();
-        await waitForImages(pageContent);
         pageLoader.stop();
         pageContent.hidden = false;
         pageContent.setAttribute('aria-busy', 'false');
@@ -296,7 +294,6 @@ async function pickRandom() {
         }
 
         renderWinner(winner, selectedType, winnerProviders);
-        await waitForImages(resultContainer);
         resultContainer.style.display = 'flex';
 
     } catch (err) {

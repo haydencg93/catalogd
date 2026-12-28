@@ -4,7 +4,7 @@ import { getSupabaseClient } from './core/supabase.js';
 import './components/AppLoader.js';
 import { normalizeOpenLibraryId } from './core/media.js';
 import { processFetchedLists, filterListsByCategory } from './logic/lists-logic.js';
-import { waitForImages, withSectionLoader } from './core/utils.js';
+import { withSectionLoader } from './core/utils.js';
 
 // Load configuration and initialize Supabase client
 let PROXY_URL = '';
@@ -207,7 +207,6 @@ async function applyListFilter(category, { showLoader = true } = {}) {
     await withSectionLoader({
         loader: listsSectionLoader,
         hide: [container],
-        roots: [container],
         message,
         task: async (isCurrent) => {
             await renderFilteredLists(isCurrent);
@@ -223,6 +222,64 @@ window.filterLists = async (category) => {
 // ----------------------------------------
 // UI Rendering
 // ----------------------------------------
+const PREVIEW_POSTER_FALLBACK = 'https://placehold.co/500x750/1b2228/9ab?text=No+Image';
+
+const PREVIEW_FETCH_TIMEOUT_MS = 8000;
+
+async function fetchPreviewJson(url) {
+    const response = await fetch(url, {
+        signal: AbortSignal.timeout(PREVIEW_FETCH_TIMEOUT_MS),
+    });
+    if (!response.ok) throw new Error(`Preview fetch failed: ${response.status}`);
+    return response.json();
+}
+
+async function resolvePreviewPoster(item) {
+    let posterUrl = PREVIEW_POSTER_FALLBACK;
+    try {
+        if (item.media_type === 'book') {
+            const res = await fetchPreviewJson(`https://openlibrary.org${normalizeOpenLibraryId(item.media_id)}.json`);
+            if (res.covers) posterUrl = `https://covers.openlibrary.org/b/id/${res.covers[0]}-S.jpg`;
+        } else if (item.media_type === 'youtube') {
+            const res = await fetchPreviewJson(`https://www.youtube.com/oembed?url=${encodeURIComponent(`https://www.youtube.com/watch?v=${item.media_id}`)}&format=json`);
+            if (res.thumbnail_url) posterUrl = res.thumbnail_url;
+        } else if (item.media_type === 'album') {
+            const decodedId = decodeURIComponent(item.media_id);
+            const [artist, albumName] = decodedId.split('|||');
+            const res = await fetchPreviewJson(`${PROXY_URL}/api/music?method=getAlbum&artist=${encodeURIComponent(artist)}&album=${encodeURIComponent(albumName)}`);
+            if (res.album?.image?.[3]['#text']) posterUrl = res.album.image[3]['#text'];
+        } else if (item.media_type === 'movie' || item.media_type === 'tv') {
+            const res = await fetchPreviewJson(`${PROXY_URL}/api/tmdb/${item.media_type}/${item.media_id}`);
+            if (res.poster_path) posterUrl = `https://image.tmdb.org/t/p/w185${res.poster_path}`;
+        } else if (['character', 'author', 'artist'].includes(item.media_type) || (item.media_type === 'person' && !/^\d+$/.test(item.media_id))) {
+            posterUrl = item.custom_image_url || `https://ui-avatars.com/api/?name=${encodeURIComponent(item.media_title || item.media_id)}&background=1b2228&color=9ab`;
+        }
+    } catch (e) { console.warn("Poster fetch failed", e); }
+
+    const customArt = customImgsMap.get(`${item.media_type}_${String(item.media_id)}`);
+    if (customArt && customArt.custom_poster) {
+        posterUrl = customArt.custom_poster;
+    }
+    return posterUrl;
+}
+
+// Cache successful preview poster lookups so repeated renders do not refetch them.
+const previewPosterCache = new Map();
+function loadPreviewPoster(item) {
+    const key = `${item.media_type}_${String(item.media_id)}`;
+    if (!previewPosterCache.has(key)) {
+        const pending = resolvePreviewPoster(item).then((posterUrl) => {
+            // Do not cache failures, so the next render can retry them.
+            if (!posterUrl || posterUrl === PREVIEW_POSTER_FALLBACK) {
+                previewPosterCache.delete(key);
+            }
+            return posterUrl;
+        });
+        previewPosterCache.set(key, pending);
+    }
+    return previewPosterCache.get(key);
+}
+
 async function renderFilteredLists(isCurrent = () => true) {
     const container = document.getElementById('lists-container');
 
@@ -246,7 +303,7 @@ async function renderFilteredLists(isCurrent = () => true) {
     if (!isCurrent()) return;
     container.innerHTML = '';
 
-    for (const list of filtered) {
+    filtered.forEach((list) => {
         if (!isCurrent()) return;
         const isShared = list.user_id !== listOwnerId;
         const firstItems = (list.list_items || [])
@@ -264,35 +321,9 @@ async function renderFilteredLists(isCurrent = () => true) {
         }
 
         let postersHtml = '<div class="list-poster-preview">';
-        for (const item of firstItems) {
-            let posterUrl = 'https://placehold.co/500x750/1b2228/9ab?text=No+Image';
-            try {
-                if (item.media_type === 'book') {
-                    const res = await fetch(`https://openlibrary.org${normalizeOpenLibraryId(item.media_id)}.json`).then(r => r.json());
-                    if (res.covers) posterUrl = `https://covers.openlibrary.org/b/id/${res.covers[0]}-S.jpg`;
-                } else if (item.media_type === 'youtube') {
-                    const res = await fetch(`https://www.youtube.com/oembed?url=${encodeURIComponent(`https://www.youtube.com/watch?v=${item.media_id}`)}&format=json`).then(r => r.json());
-                    if (res.thumbnail_url) posterUrl = res.thumbnail_url;
-                } else if (item.media_type === 'album') {
-                    const decodedId = decodeURIComponent(item.media_id);
-                    const [artist, albumName] = decodedId.split('|||');
-                    const res = await fetch(`${PROXY_URL}/api/music?method=getAlbum&artist=${encodeURIComponent(artist)}&album=${encodeURIComponent(albumName)}`).then(r => r.json());
-                    if (res.album?.image?.[3]['#text']) posterUrl = res.album.image[3]['#text'];
-                } else if (item.media_type === 'movie' || item.media_type === 'tv') {
-                    const res = await fetch(`${PROXY_URL}/api/tmdb/${item.media_type}/${item.media_id}`).then(r => r.json());
-                    if (res.poster_path) posterUrl = `https://image.tmdb.org/t/p/w185${res.poster_path}`;
-                } else if (['character', 'author', 'artist'].includes(item.media_type) || (item.media_type === 'person' && !/^\d+$/.test(item.media_id))) {
-                    posterUrl = item.custom_image_url || `https://ui-avatars.com/api/?name=${encodeURIComponent(item.media_title || item.media_id)}&background=1b2228&color=9ab`;
-                }
-            } catch (e) { console.warn("Poster fetch failed", e); }
-
-            const customArt = customImgsMap.get(`${item.media_type}_${String(item.media_id)}`);
-            if (customArt && customArt.custom_poster) {
-                posterUrl = customArt.custom_poster;
-            }
-            
-            postersHtml += `<img src="${posterUrl}" class="preview-poster" data-type="${item.media_type}" onerror="this.onerror=null; this.src='https://placehold.co/500x750/1b2228/9ab?text=No+Image';">`;
-        }
+        firstItems.forEach((item) => {
+            postersHtml += `<img class="preview-poster" loading="lazy" alt="" data-type="${item.media_type}" onerror="this.onerror=null; this.src='${PREVIEW_POSTER_FALLBACK}';">`;
+        });
         postersHtml += '</div>';
 
         const sharedBadge = isShared ? `<span class="collab-badge">Shared</span>` : '';
@@ -313,7 +344,17 @@ async function renderFilteredLists(isCurrent = () => true) {
         `;
         if (!isCurrent()) return;
         container.appendChild(listCard);
-    }
+
+        // Fill in posters after the cards are visible.
+        const previewImages = listCard.querySelectorAll('.preview-poster');
+        firstItems.forEach((item, index) => {
+            const image = previewImages[index];
+            if (!image) return;
+            loadPreviewPoster(item).then((posterUrl) => {
+                if (posterUrl && image.isConnected) image.src = posterUrl;
+            });
+        });
+    });
 
     if (isCurrent() && isViewerOwner && isManagingLists) {
         listsSortableInstance = new Sortable(container, {
@@ -386,7 +427,6 @@ async function initLists() {
     try {
         await loadLists();
         if (!listOwnerId) return;
-        await waitForImages(listsContent);
         listsLoader.stop();
         listsContent.hidden = false;
         listsContent.setAttribute('aria-busy', 'false');

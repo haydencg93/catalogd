@@ -15,7 +15,7 @@ import {
     sortLogs,
     calculateStats
 } from './logic/diary-logic.js';
-import { debounce, waitForImages, withSectionLoader } from './core/utils.js';
+import { debounce, withSectionLoader } from './core/utils.js';
 
 // Load configuration and initialize Supabase client
 let PROXY_URL = '';
@@ -33,6 +33,7 @@ let isViewerOwner = false;
 let customImgsMap = new Map();
 let currentSortColumn = 'date';
 const albumTrackCache = {};
+let statsUpdateId = 0;
 const diaryLoader = document.getElementById('diary-page-loader');
 const diaryContent = document.getElementById('diary-content');
 const diarySectionLoader = document.getElementById('diary-section-loader');
@@ -195,7 +196,6 @@ async function initDiary() {
         
         await applyDiaryFilters({ showLoader: false });
         setupLoadMore(config);
-        await waitForImages(diaryContent);
         diaryLoader.stop();
         diaryContent.hidden = false;
         diaryContent.setAttribute('aria-busy', 'false');
@@ -335,7 +335,7 @@ async function fetchAndFormatRow(log, config) {
         return `
             <tr id="row-${log.id}">
                 <td class="diary-year">${log.watched_on || 'Unknown'}</td>
-                <td><img src="${image}" class="diary-poster" data-type="${log.media_type}" alt="poster" data-fallback="https://via.placeholder.com/92x138?text=No+Image"></td>
+                <td><img src="${image}" class="diary-poster" data-type="${log.media_type}" alt="poster" loading="lazy" data-fallback="https://via.placeholder.com/92x138?text=No+Image"></td>
                 <td class="diary-name" data-diary-route="details.html?id=${encodeURIComponent(log.media_id)}&type=${encodeURIComponent(log.media_type)}">
                     <div style="display: flex; align-items: center; flex-wrap: wrap; gap: 6px;">
                         ${displayTitle}
@@ -372,7 +372,6 @@ function setupLoadMore(config) {
             await withSectionLoader({
                 loader: diarySectionLoader,
                 hide: [diaryTableWrapper],
-                roots: [diaryTableWrapper],
                 message: 'Loading more diary entries...',
                 task: async (isCurrent) => {
                     currentPage++;
@@ -407,7 +406,8 @@ async function renderCurrentDiary(isCurrent) {
 
     await renderDiary(config, false, isCurrent);
     if (!isCurrent()) return;
-    await updateStatsDisplay(config, isCurrent);
+    // Song totals load in the background so they do not hold up the diary.
+    void updateStatsDisplay(config, isCurrent);
 }
 
 async function applyDiaryFilters({ showLoader = true, message = 'Filtering your diary...' } = {}) {
@@ -438,7 +438,6 @@ async function applyDiaryFilters({ showLoader = true, message = 'Filtering your 
     await withSectionLoader({
         loader: diarySectionLoader,
         hide: [diaryStats, diaryTableWrapper],
-        roots: [diaryTableWrapper],
         message,
         task: run,
     });
@@ -448,7 +447,6 @@ async function applyDiarySort({ message = getDiarySortMessage() } = {}) {
     await withSectionLoader({
         loader: diarySectionLoader,
         hide: [diaryStats, diaryTableWrapper],
-        roots: [diaryTableWrapper],
         message,
         task: async (isCurrent) => {
             await confirmPendingLogClassifications();
@@ -472,6 +470,7 @@ window.applyCurrentSort = async () => {
 
 
 async function updateStatsDisplay(config, isCurrent = () => true) {
+    const updateId = ++statsUpdateId;
     // Use the extracted logic for the math
     const stats = calculateStats(filteredLogs);
     
@@ -518,24 +517,33 @@ async function updateStatsDisplay(config, isCurrent = () => true) {
         songStat.textContent = "..."; 
         let totalSongs = songLogs.length; 
         
-        for (const log of albumLogs) {
-            if (!isCurrent()) return;
-            if (albumTrackCache[log.media_id]) {
-                totalSongs += albumTrackCache[log.media_id];
-            } else {
+        const uncachedAlbums = [
+            ...new Map(
+                albumLogs
+                    .filter((log) => !(log.media_id in albumTrackCache))
+                    .map((log) => [log.media_id, log]),
+            ).values(),
+        ];
+        const trackCounts = await Promise.all(
+            uncachedAlbums.map(async (log) => {
                 try {
                     const decodedId = decodeURIComponent(log.media_id);
                     const [artistName, albumName] = decodedId.split('|||');
                     const res = await fetch(`${PROXY_URL}/api/music?method=getAlbum&artist=${encodeURIComponent(artistName)}&album=${encodeURIComponent(albumName)}`).then(r => r.json());
-                    const trackCount = res.album?.tracks?.track?.length || 0;
-                    albumTrackCache[log.media_id] = trackCount;
-                    totalSongs += trackCount;
+                    return [log.media_id, res.album?.tracks?.track?.length || 0];
                 } catch (e) {
                     console.error("Failed to fetch track count for", log.media_id);
+                    return null;
                 }
-            }
+            }),
+        );
+        if (!isCurrent() || updateId !== statsUpdateId) return;
+        trackCounts.forEach((entry) => {
+            if (entry) albumTrackCache[entry[0]] = entry[1];
+        });
+        for (const log of albumLogs) {
+            totalSongs += albumTrackCache[log.media_id] || 0;
         }
-        if (!isCurrent()) return;
         songStat.textContent = totalSongs;
     }
 }

@@ -137,6 +137,78 @@ export function getAnimeClassification(item) {
 // TMDB ANIME CLASSIFICATION LOOKUP
 // ==================================================
 const animeLookupCache = new Map();
+const ANIME_STORAGE_PREFIX = "catalogd:anime-classification:v1:";
+const ANIME_STORAGE_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+
+// Keep confirmed results across pages so old rows do not trigger a new TMDB lookup every time.
+function readStoredAnimeClassification(key) {
+    try {
+        const raw = globalThis.localStorage?.getItem(`${ANIME_STORAGE_PREFIX}${key}`);
+        if (!raw) return null;
+        const parsed = JSON.parse(raw);
+        if (
+            typeof parsed?.value !== "boolean" ||
+            typeof parsed?.savedAt !== "number" ||
+            Date.now() - parsed.savedAt > ANIME_STORAGE_TTL_MS
+        ) {
+            globalThis.localStorage?.removeItem(`${ANIME_STORAGE_PREFIX}${key}`);
+            return null;
+        }
+        return parsed.value;
+    } catch {
+        return null;
+    }
+}
+
+function storeAnimeClassification(key, value) {
+    try {
+        globalThis.localStorage?.setItem(
+            `${ANIME_STORAGE_PREFIX}${key}`,
+            JSON.stringify({ value, savedAt: Date.now() }),
+        );
+    } catch {
+        // Storage may be blocked or full. The in-memory cache still works.
+    }
+}
+
+async function fetchAnimeClassification(proxyUrl, mediaType, mediaId) {
+    const maxAttempts = 2;
+
+    for (let attempt = 0; attempt < maxAttempts; attempt++) {
+        try {
+            const response = await fetch(
+                `${proxyUrl}/api/tmdb/${mediaType}/${encodeURIComponent(mediaId)}`,
+            );
+
+            if (!response.ok) {
+                const retryable = response.status === 429 || response.status >= 500;
+                if (retryable && attempt < maxAttempts - 1) {
+                    await new Promise((resolve) => setTimeout(resolve, 250));
+                    continue;
+                }
+                return null;
+            }
+
+            const data = await response.json();
+
+            if (data.success === false) return null;
+
+            return getAnimeClassification({
+                ...data,
+                media_type: mediaType,
+            });
+        } catch (error) {
+            if (attempt < maxAttempts - 1) {
+                await new Promise((resolve) => setTimeout(resolve, 250));
+                continue;
+            }
+            console.warn("Anime classification failed:", mediaType, mediaId, error);
+            return null;
+        }
+    }
+
+    return null;
+}
 
 export async function resolveAnimeClassification(proxyUrl, mediaType, mediaId) {
     if (!["movie", "tv"].includes(mediaType)) {
@@ -149,57 +221,28 @@ export async function resolveAnimeClassification(proxyUrl, mediaType, mediaId) {
 
     const key = `${proxyUrl}_${mediaType}_${mediaId}`;
 
-    if (!animeLookupCache.has(key)) {
-        const request = (async () => {
-            const maxAttempts = 2;
-
-            for (let attempt = 0; attempt < maxAttempts; attempt++) {
-                try {
-                    const response = await fetch(
-                        `${proxyUrl}/api/tmdb/${mediaType}/${encodeURIComponent(mediaId)}`,
-                    );
-
-                    if (!response.ok) {
-                        const retryable = response.status === 429 || response.status >= 500;
-                        if (retryable && attempt < maxAttempts - 1) {
-                            await new Promise((resolve) => setTimeout(resolve, 250));
-                            continue;
-                        }
-                        return null;
-                    }
-
-                    const data = await response.json();
-
-                    if (data.success === false) return null;
-
-                    return getAnimeClassification({
-                        ...data,
-                        media_type: mediaType,
-                    });
-                } catch (error) {
-                    if (attempt < maxAttempts - 1) {
-                        await new Promise((resolve) => setTimeout(resolve, 250));
-                        continue;
-                    }
-                    console.warn("Anime classification failed:", mediaType, mediaId, error);
-                    return null;
-                }
-            }
-
-            return null;
-        })();
-
-        animeLookupCache.set(key, request);
+    if (animeLookupCache.has(key)) {
+        return animeLookupCache.get(key);
     }
 
-    const result = await animeLookupCache.get(key);
-
-    // Allow unsuccessful lookups to be retried.
-    if (result === null) {
-        animeLookupCache.delete(key);
+    const stored = readStoredAnimeClassification(key);
+    if (stored !== null) {
+        animeLookupCache.set(key, Promise.resolve(stored));
+        return stored;
     }
 
-    return result;
+    const pending = fetchAnimeClassification(proxyUrl, mediaType, mediaId).then((result) => {
+        // Allow unsuccessful lookups to be retried.
+        if (result === null) {
+            animeLookupCache.delete(key);
+        } else {
+            storeAnimeClassification(key, result);
+        }
+        return result;
+    });
+
+    animeLookupCache.set(key, pending);
+    return pending;
 }
 
 export async function classifyTMDBItems(items, proxyUrl, fallbackType = "") {

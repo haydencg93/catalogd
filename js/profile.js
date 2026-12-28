@@ -21,7 +21,7 @@ import {
     calculateRevisitCandidates,
     sortTrackedEntities,
 } from "./logic/profile-logic.js";
-import { waitForImages, withSectionLoader } from "./core/utils.js";
+import { withSectionLoader } from "./core/utils.js";
 
 // Load configuration and initialize Supabase client
 let supabaseClient = null;
@@ -135,6 +135,74 @@ const PROFILE_MESSAGES = {
     },
 };
 
+// Share media metadata lookups between profile sections.
+const profileMediaMetaCache = new Map();
+
+function fetchProfileMediaMeta(type, mediaId, fallbackTitle = "") {
+    const key = `${type}_${String(mediaId)}`;
+    if (profileMediaMetaCache.has(key)) return profileMediaMetaCache.get(key);
+
+    const pending = (async () => {
+        if (type === "book") {
+            const res = await fetch(`https://openlibrary.org${normalizeOpenLibraryId(mediaId)}.json`)
+                .then((r) => r.json())
+                .catch(() => ({}));
+            return {
+                title: fallbackTitle || res.title || "Unknown Book",
+                image: res.covers ? `https://covers.openlibrary.org/b/id/${res.covers[0]}-M.jpg` : "",
+            };
+        }
+
+        if (type === "youtube") {
+            const res = await fetch(
+                `https://www.youtube.com/oembed?url=${encodeURIComponent(`https://www.youtube.com/watch?v=${mediaId}`)}&format=json`,
+            )
+                .then((r) => r.json())
+                .catch(() => ({}));
+            return {
+                title: fallbackTitle || res.title || "YouTube Video",
+                image: res.thumbnail_url || "",
+            };
+        }
+
+        if (type === "album") {
+            const [artist, albumName] = decodeURIComponent(mediaId).split("|||");
+            const fallbackImage = `https://placehold.co/500x500/1b2228/eb3486?text=${encodeURIComponent(albumName)}`;
+            try {
+                const res = await fetch(
+                    `${PROXY_URL}/api/music?method=getAlbum&artist=${encodeURIComponent(artist)}&album=${encodeURIComponent(albumName)}`,
+                ).then((r) => r.json());
+                return {
+                    title: fallbackTitle || albumName,
+                    image: res.album?.image?.[3]["#text"] || fallbackImage,
+                };
+            } catch (e) {
+                return { title: fallbackTitle || albumName, image: fallbackImage };
+            }
+        }
+
+        try {
+            const res = await fetch(
+                `${PROXY_URL}/api/tmdb/${type}/${mediaId}?language=en-US`,
+            ).then((r) => r.json());
+            if (res.success === false) throw new Error("TMDB returned an error JSON");
+            return {
+                title: fallbackTitle || res.title || res.name || "Unknown Title",
+                image: res.poster_path ? `https://image.tmdb.org/t/p/w500${res.poster_path}` : "",
+                posterPath: res.poster_path || "",
+                isAnime: ["movie", "tv"].includes(type)
+                    ? getAnimeClassification({ ...res, media_type: type })
+                    : undefined,
+            };
+        } catch (e) {
+            return { title: fallbackTitle || "Unknown Title", image: "" };
+        }
+    })();
+
+    profileMediaMetaCache.set(key, pending);
+    return pending;
+}
+
 async function confirmPendingTMDBItems(items) {
     const pending = items.filter(
         (item) =>
@@ -223,22 +291,54 @@ async function initProfile() {
             }
         }
 
-        const { data: customImgs } = await supabaseClient
+        // Start the independent reads at the same time.
+        const profileLogFields = isOwner
+            ? "*"
+            : "id,user_id,media_id,media_type,is_anime,media_title,watched_on,created_at,rating,is_liked,is_rewatch,notes,release_year,season_number,episode_number,log_level,is_finished,ep_count_in_season,runtime";
+        const customImgsPromise = supabaseClient
             .from("custom_imgs")
             .select("*")
             .eq("user_id", profileUserId);
+        const profilePromise = supabaseClient
+            .from("profiles")
+            .select("*")
+            .eq("id", profileUserId)
+            .single();
+        const statusesPromise = supabaseClient
+            .from("media_status")
+            .select("*")
+            .eq("user_id", profileUserId);
+        const logsPromise = supabaseClient
+            .from("media_logs")
+            .select(profileLogFields)
+            .eq("user_id", profileUserId);
+        const countsPromise = Promise.all([
+            supabaseClient
+                .from("user_watchlist")
+                .select("*", { count: "exact", head: true })
+                .eq("user_id", profileUserId),
+            supabaseClient
+                .from("media_lists")
+                .select("*", { count: "exact", head: true })
+                .eq("user_id", profileUserId),
+            supabaseClient
+                .from("follows")
+                .select("*", { count: "exact", head: true })
+                .eq("follower_id", profileUserId),
+            supabaseClient
+                .from("follows")
+                .select("*", { count: "exact", head: true })
+                .eq("following_id", profileUserId),
+        ]);
+
+        const [{ data: customImgs }, { data: profile, error: profileError }] =
+            await Promise.all([customImgsPromise, profilePromise]);
 
         if (customImgs) {
             customImgs.forEach((img) => {
                 customImgsMap.set(`${img.media_type}_${img.media_id}`, img);
             });
         }
-
-        const { data: profile, error: profileError } = await supabaseClient
-            .from("profiles")
-            .select("*")
-            .eq("id", profileUserId)
-            .single();
 
         // Fetch all statuses for the user whose profile we are viewing
         // 1. Define the containers
@@ -255,10 +355,7 @@ async function initProfile() {
         const canViewOnHold = isOwner || profile.show_paused_dropped_status !== false;
 
         // 4. Fetch all statuses
-        let { data: allStatuses, error: statusError } = await supabaseClient
-            .from("media_status")
-            .select("*")
-            .eq("user_id", profileUserId);
+        let { data: allStatuses, error: statusError } = await statusesPromise;
 
         if (statusError) console.error("Status Fetch Error:", statusError);
 
@@ -326,13 +423,25 @@ async function initProfile() {
         const managePeopleBtn = document.getElementById("manage-people-order-btn");
         if (managePeopleBtn && isOwner) managePeopleBtn.style.display = "inline-block";
 
+        const peoplePromise = canViewPeople
+            ? supabaseClient
+                  .from("user_characters")
+                  .select("*")
+                  .eq("user_id", profileUserId)
+                  .order("rank", { ascending: true })
+                  .order("created_at", { ascending: false })
+            : Promise.resolve({ data: null, error: null });
+        const fandomsPromise = canViewFandoms
+            ? supabaseClient
+                  .from("user_fandoms")
+                  .select("*")
+                  .eq("user_id", profileUserId)
+                  .order("rank", { ascending: true })
+                  .order("created_at", { ascending: false })
+            : Promise.resolve({ data: null, error: null });
+
         if (canViewPeople) {
-            const { data: people, error: peopleError } = await supabaseClient
-                .from("user_characters")
-                .select("*")
-                .eq("user_id", profileUserId)
-                .order("rank", { ascending: true }) // NEW: Order by rank
-                .order("created_at", { ascending: false });
+            const { data: people, error: peopleError } = await peoplePromise;
 
             if (peopleError) console.error("People Fetch Error:", peopleError);
 
@@ -351,12 +460,7 @@ async function initProfile() {
         if (manageFandomsBtn && isOwner) manageFandomsBtn.style.display = "inline-block";
 
         if (canViewFandoms) {
-            const { data: fandoms, error: fandomsError } = await supabaseClient
-                .from("user_fandoms")
-                .select("*")
-                .eq("user_id", profileUserId)
-                .order("rank", { ascending: true })
-                .order("created_at", { ascending: false });
+            const { data: fandoms, error: fandomsError } = await fandomsPromise;
 
             if (fandomsError) console.error("Fandoms Fetch Error:", fandomsError);
 
@@ -595,13 +699,7 @@ async function initProfile() {
         await setupSocialUI(loggedInUserId, profileUserId);
 
         // 5. Fetch Activity & Stats
-        const profileLogFields = isOwner
-            ? "*"
-            : "id,user_id,media_id,media_type,is_anime,media_title,watched_on,created_at,rating,is_liked,is_rewatch,notes,release_year,season_number,episode_number,log_level,is_finished,ep_count_in_season,runtime";
-        const { data: logs } = await supabaseClient
-            .from("media_logs")
-            .select(profileLogFields)
-            .eq("user_id", profileUserId);
+        const { data: logs } = await logsPromise;
         if (logs) {
             allUserLogs = await classifyTMDBItems(logs, PROXY_URL);
             await confirmPendingTMDBItems(allUserLogs);
@@ -645,22 +743,12 @@ async function initProfile() {
         await applyLibraryFilter("all", { showLoader: false });
 
         // 7. Watchlist/Follower/Lists Counts
-        const { count: watchlistCount } = await supabaseClient
-            .from("user_watchlist")
-            .select("*", { count: "exact", head: true })
-            .eq("user_id", profileUserId);
-        const { count: listsCount } = await supabaseClient
-            .from("media_lists")
-            .select("*", { count: "exact", head: true })
-            .eq("user_id", profileUserId);
-        const { count: followingCount } = await supabaseClient
-            .from("follows")
-            .select("*", { count: "exact", head: true })
-            .eq("follower_id", profileUserId);
-        const { count: followersCount } = await supabaseClient
-            .from("follows")
-            .select("*", { count: "exact", head: true })
-            .eq("following_id", profileUserId);
+        const [
+            { count: watchlistCount },
+            { count: listsCount },
+            { count: followingCount },
+            { count: followersCount },
+        ] = await countsPromise;
 
         const followingCountEl = document.getElementById("following-count");
         const followersCountEl = document.getElementById("followers-count");
@@ -673,7 +761,6 @@ async function initProfile() {
         if (listsCountEl) listsCountEl.textContent = listsCount || 0;
 
         setupSocialModalListeners();
-        await waitForImages(pageContent);
         pageLoader.stop();
         pageContent.hidden = false;
         pageContent.setAttribute("aria-busy", "false");
@@ -757,9 +844,7 @@ async function renderStatusItems(items, gridId) {
     const config = await loadConfig();
 
     const displayPromises = items.map(async (item) => {
-        let title,
-            image,
-            progressText = "";
+        let progressText = "";
         try {
             // --- PROGRESS FETCHING LOGIC ---
             if (item.media_type === "tv") {
@@ -797,65 +882,26 @@ async function renderStatusItems(items, gridId) {
                 }
             }
 
-            // --- MEDIA INFO FETCHING ---
-            if (item.media_type === "book") {
-                const res = await fetch(
-                    `https://openlibrary.org${normalizeOpenLibraryId(item.media_id)}.json`,
-                )
-                    .then((r) => r.json())
-                    .catch(() => ({}));
-                title = item.media_title || res.title || "Unknown Book";
-                image = res.covers
-                    ? `https://covers.openlibrary.org/b/id/${res.covers[0]}-M.jpg`
-                    : "";
-            } else if (item.media_type === "youtube") {
-                const res = await fetch(
-                    `https://www.youtube.com/oembed?url=${encodeURIComponent(`https://www.youtube.com/watch?v=${item.media_id}`)}&format=json`,
-                ).then((r) => r.json());
-                title = res.title || "YouTube Video";
-                image = res.thumbnail_url || "";
-            } else if (item.media_type === "album") {
-                const decodedId = decodeURIComponent(item.media_id);
-                const [artist, albumName] = decodedId.split("|||");
-                title = albumName;
-                try {
-                    const res = await fetch(
-                        `${PROXY_URL}/api/music?method=getAlbum&artist=${encodeURIComponent(artist)}&album=${encodeURIComponent(albumName)}`,
-                    ).then((r) => r.json());
-                    image =
-                        res.album?.image?.[3]["#text"] ||
-                        `https://placehold.co/500x500/1b2228/eb3486?text=${encodeURIComponent(albumName)}`;
-                } catch (e) {
-                    image = `https://placehold.co/500x500/1b2228/eb3486?text=${encodeURIComponent(albumName)}`;
-                }
-            } else {
-                const res = await fetch(
-                    `${PROXY_URL}/api/tmdb/${item.media_type}/${item.media_id}?language=en-US`,
-                ).then((r) => r.json());
-                if (res.success === false) throw new Error("TMDB returned an error JSON");
-                if (
-                    ["movie", "tv"].includes(item.media_type) &&
-                    typeof item.is_anime !== "boolean"
-                ) {
-                    item.is_anime = getAnimeClassification({
-                        ...res,
-                        media_type: item.media_type,
-                    });
-                }
-                title = item.media_title || res.title || res.name || "Unknown Title";
-                image = res.poster_path ? `https://image.tmdb.org/t/p/w500${res.poster_path}` : "";
-            }
         } catch (e) {
-            title = item.media_title || "Unknown Item";
-            image = item.image_url || "";
+            // Progress is optional. Keep loading the card.
         }
 
+        const meta = await fetchProfileMediaMeta(
+            item.media_type,
+            item.media_id,
+            item.media_title,
+        );
+        if (typeof meta.isAnime === "boolean" && typeof item.is_anime !== "boolean") {
+            item.is_anime = meta.isAnime;
+        }
+
+        let image = meta.image || item.image_url || "";
         const customArt = customImgsMap.get(`${item.media_type}_${String(item.media_id)}`);
         if (customArt && customArt.custom_poster) {
             image = customArt.custom_poster;
         }
 
-        return { ...item, title, image, progressText };
+        return { ...item, title: meta.title, image, progressText };
     });
 
     const fullItems = await Promise.all(displayPromises);
@@ -884,6 +930,7 @@ async function renderStatusItems(items, gridId) {
                 <div class="poster-wrapper">
                     <img src="${item.image || "https://placehold.co/500x750/1b2228/9ab?text=No+Image"}" 
                          alt="${item.title}"
+                         loading="lazy"
                          data-fallback="https://placehold.co/500x750/1b2228/9ab?text=No+Image">
                     
                     <div class="active-badge" style="--badge-text: ${badgeText}; background: ${badgeBg}; color: ${badgeText};">
@@ -919,7 +966,6 @@ window.switchTab = async (tabName) => {
     await withSectionLoader({
         loader: profileSectionLoader,
         hide: panels,
-        roots: [target],
         message: PROFILE_TAB_MESSAGES[tabName] || "Opening your profile section...",
         task: async () => {
             // Update Buttons
@@ -961,7 +1007,6 @@ async function applyLibraryFilter(type, { showLoader = true } = {}) {
     await withSectionLoader({
         loader: librarySectionLoader,
         hide: [grid, pagination],
-        roots: [grid],
         message: PROFILE_MESSAGES.library[type] || "Gathering your library...",
         task: run,
     });
@@ -1036,7 +1081,7 @@ async function applyPeopleFilter(type, { showLoader = true } = {}) {
         card.innerHTML = `
             <div class="poster-wrapper">
                 ${rankBadge}
-                <img src="${finalImg}" alt="${p.character_name}" data-fallback="https://placehold.co/500x750/1b2228/9ab?text=No+Image">
+                <img src="${finalImg}" alt="${p.character_name}" loading="lazy" data-fallback="https://placehold.co/500x750/1b2228/9ab?text=No+Image">
                 <span class="badge badge-movie" style="background: #456; color: #fff;">${label}</span>
             </div>
             <div class="media-info">
@@ -1071,7 +1116,6 @@ async function applyPeopleFilter(type, { showLoader = true } = {}) {
     await withSectionLoader({
         loader: peopleSectionLoader,
         hide: [grid],
-        roots: [grid],
         message: PROFILE_MESSAGES.people[type] || "Gathering tracked people...",
         task: run,
     });
@@ -1144,7 +1188,7 @@ async function applyFandomsFilter(type, { showLoader = true } = {}) {
         card.innerHTML = `
             <div class="poster-wrapper">
                 ${rankBadge}
-                <img src="${finalImg}" alt="${f.title}" data-fallback="https://placehold.co/500x750/1b2228/9ab?text=No+Image">
+                <img src="${finalImg}" alt="${f.title}" loading="lazy" data-fallback="https://placehold.co/500x750/1b2228/9ab?text=No+Image">
                 ${
                     f.media_type === "collection"
                         ? `<span class="badge" style="background: #456; color: #fff;">${label}</span>`
@@ -1185,7 +1229,6 @@ async function applyFandomsFilter(type, { showLoader = true } = {}) {
     await withSectionLoader({
         loader: fandomsSectionLoader,
         hide: [grid],
-        roots: [grid],
         message: PROFILE_MESSAGES.fandoms[type] || "Gathering followed fandoms...",
         task: run,
     });
@@ -1202,7 +1245,6 @@ async function applyRecentFilter(type, { showLoader = true } = {}) {
     });
 
     const section = document.getElementById("recent-section");
-    const grid = document.getElementById("recent-grid");
     const run = async (isCurrent) => {
         await confirmPendingTMDBItems(allUserLogs);
         if (!isCurrent()) return;
@@ -1218,7 +1260,6 @@ async function applyRecentFilter(type, { showLoader = true } = {}) {
     await withSectionLoader({
         loader: homeSectionLoader,
         hide: [section],
-        roots: [grid],
         message: PROFILE_MESSAGES.recent[type] || "Gathering your recent activity...",
         task: run,
     });
@@ -1251,67 +1292,25 @@ async function renderRecent(logs, isCurrent = () => true) {
 
     try {
         const mediaPromises = sortedLogs.map(async (log) => {
-            let title, image;
             try {
-                if (log.media_type === "book") {
-                    const res = await fetch(
-                        `https://openlibrary.org${normalizeOpenLibraryId(log.media_id)}.json`,
-                    )
-                        .then((r) => r.json())
-                        .catch(() => ({}));
-                    title = log.media_title || res.title || "Unknown Book";
-                    image = res.covers
-                        ? `https://covers.openlibrary.org/b/id/${res.covers[0]}-M.jpg`
-                        : "";
-                } else if (log.media_type === "youtube") {
-                    const res = await fetch(
-                        `https://www.youtube.com/oembed?url=${encodeURIComponent(`https://www.youtube.com/watch?v=${log.media_id}`)}&format=json`,
-                    ).then((r) => r.json());
-                    title = res.title || "YouTube Video";
-                    image = res.thumbnail_url || "";
-                } else if (log.media_type === "album") {
-                    const decodedId = decodeURIComponent(log.media_id);
-                    const [artist, albumName] = decodedId.split("|||");
-                    title = albumName;
-                    try {
-                        const res = await fetch(
-                            `${PROXY_URL}/api/music?method=getAlbum&artist=${encodeURIComponent(artist)}&album=${encodeURIComponent(albumName)}`,
-                        ).then((r) => r.json());
-                        image =
-                            res.album?.image?.[3]["#text"] ||
-                            `https://placehold.co/500x500/1b2228/eb3486?text=${encodeURIComponent(albumName)}`;
-                    } catch (e) {
-                        image = `https://placehold.co/500x500/1b2228/eb3486?text=${encodeURIComponent(albumName)}`;
-                    }
-                } else {
-                    const res = await fetch(
-                        `${PROXY_URL}/api/tmdb/${log.media_type}/${log.media_id}?language=en-US`,
-                    ).then((r) => r.json());
-                    if (res.success === false) throw new Error("TMDB returned an error JSON");
-                    if (
-                        ["movie", "tv"].includes(log.media_type) &&
-                        typeof log.is_anime !== "boolean"
-                    ) {
-                        log.is_anime = getAnimeClassification({
-                            ...res,
-                            media_type: log.media_type,
-                        });
-                    }
-                    title = res.title || res.name || "Unknown Title";
-                    image = res.poster_path
-                        ? `https://image.tmdb.org/t/p/w500${res.poster_path}`
-                        : "";
+                const meta = await fetchProfileMediaMeta(
+                    log.media_type,
+                    log.media_id,
+                    log.media_title,
+                );
+                if (typeof meta.isAnime === "boolean" && typeof log.is_anime !== "boolean") {
+                    log.is_anime = meta.isAnime;
                 }
 
-                // --- OVERRIDE WITH CUSTOM POSTER ---
+                let image = meta.image;
                 const customArt = customImgsMap.get(`${log.media_type}_${log.media_id}`);
                 if (customArt && customArt.custom_poster) {
                     image = customArt.custom_poster;
                 }
 
-                return { ...log, title, image };
+                return { ...log, title: meta.title, image };
             } catch (innerError) {
-                return { ...log, title: "Unknown", image: "" };
+                return { ...log, title: log.media_title || "Unknown", image: "" };
             }
         });
 
@@ -1352,6 +1351,7 @@ async function renderRecent(logs, isCurrent = () => true) {
                     </div>
                     <img src="${log.image || "https://placehold.co/500x750/1b2228/9ab?text=No+Image"}" 
                          alt="${log.title}"
+                         loading="lazy"
                          data-fallback="https://placehold.co/500x750/1b2228/9ab?text=No+Image">
                     ${renderMediaBadge(log)}
                 </div>
@@ -1449,66 +1449,23 @@ async function renderLibrary(items, isCurrent = () => true) {
 
     try {
         const mediaPromises = items.map(async (item) => {
-            let title, image;
             try {
-                if (item.media_type === "book") {
-                    const res = await fetch(
-                        `https://openlibrary.org${normalizeOpenLibraryId(item.media_id)}.json`,
-                    )
-                        .then((r) => r.json())
-                        .catch(() => ({}));
-                    title = item.media_title || res.title || "Unknown Book";
-                    image = res.covers
-                        ? `https://covers.openlibrary.org/b/id/${res.covers[0]}-M.jpg`
-                        : "";
-                } else if (item.media_type === "youtube") {
-                    const res = await fetch(
-                        `https://www.youtube.com/oembed?url=${encodeURIComponent(`https://www.youtube.com/watch?v=${item.media_id}`)}&format=json`,
-                    ).then((r) => r.json());
-                    title = item.media_title || res.title || "YouTube Video";
-                    image = res.thumbnail_url || "";
-                } else if (item.media_type === "album") {
-                    const decodedId = decodeURIComponent(item.media_id);
-                    const [artist, albumName] = decodedId.split("|||");
-                    title = albumName;
-
-                    try {
-                        const res = await fetch(
-                            `${PROXY_URL}/api/music?method=getAlbum&artist=${encodeURIComponent(artist)}&album=${encodeURIComponent(albumName)}`,
-                        ).then((r) => r.json());
-                        image =
-                            res.album?.image?.[3]["#text"] ||
-                            `https://placehold.co/500x500/1b2228/eb3486?text=${encodeURIComponent(albumName)}`;
-                    } catch (e) {
-                        image = `https://placehold.co/500x500/1b2228/eb3486?text=${encodeURIComponent(albumName)}`;
-                    }
-                } else {
-                    const res = await fetch(
-                        `${PROXY_URL}/api/tmdb/${item.media_type}/${item.media_id}?language=en-US`,
-                    ).then((r) => r.json());
-                    if (res.success === false) throw new Error("TMDB returned an error JSON");
-                    if (
-                        ["movie", "tv"].includes(item.media_type) &&
-                        typeof item.is_anime !== "boolean"
-                    ) {
-                        item.is_anime = getAnimeClassification({
-                            ...res,
-                            media_type: item.media_type,
-                        });
-                    }
-                    title = item.media_title || res.title || res.name || "Unknown Title";
-                    image = res.poster_path
-                        ? `https://image.tmdb.org/t/p/w500${res.poster_path}`
-                        : "";
+                const meta = await fetchProfileMediaMeta(
+                    item.media_type,
+                    item.media_id,
+                    item.media_title,
+                );
+                if (typeof meta.isAnime === "boolean" && typeof item.is_anime !== "boolean") {
+                    item.is_anime = meta.isAnime;
                 }
 
-                // --- OVERRIDE WITH CUSTOM POSTER ---
+                let image = meta.image;
                 const customArt = customImgsMap.get(`${item.media_type}_${item.media_id}`);
                 if (customArt && customArt.custom_poster) {
                     image = customArt.custom_poster;
                 }
 
-                return { ...item, title, image };
+                return { ...item, title: meta.title, image };
             } catch (innerError) {
                 return { ...item, title: "Unknown", image: "" };
             }
@@ -1544,6 +1501,7 @@ async function renderLibrary(items, isCurrent = () => true) {
                     </div>
                     <img src="${item.image || "https://placehold.co/500x750/1b2228/9ab?text=No+Image"}" 
                          alt="${item.title}"
+                         loading="lazy"
                          data-fallback="https://placehold.co/500x750/1b2228/9ab?text=No+Image">
                     ${renderMediaBadge(item)}
                 </div>
@@ -1851,58 +1809,21 @@ window.openTagDetails = async (tag) => {
     try {
         const fullLogs = await Promise.all(
             sortedLogs.map(async (log) => {
-                let title, image;
                 try {
-                    if (log.media_type === "book") {
-                        const res = await fetch(
-                            `https://openlibrary.org${normalizeOpenLibraryId(log.media_id)}.json`,
-                        )
-                            .then((r) => r.json())
-                            .catch(() => ({}));
-                        title = log.media_title || res.title || "Unknown Book";
-                        image = res.covers
-                            ? `https://covers.openlibrary.org/b/id/${res.covers[0]}-M.jpg`
-                            : "";
-                    } else if (log.media_type === "youtube") {
-                        const res = await fetch(
-                            `https://www.youtube.com/oembed?url=${encodeURIComponent(`https://www.youtube.com/watch?v=${log.media_id}`)}&format=json`,
-                        ).then((r) => r.json());
-                        title = res.title || "YouTube Video";
-                        image = res.thumbnail_url || "";
-                    } else if (log.media_type === "album") {
-                        const decodedId = decodeURIComponent(log.media_id);
-                        const [artist, albumName] = decodedId.split("|||");
-                        title = albumName;
-                        try {
-                            const res = await fetch(
-                                `${PROXY_URL}/api/music?method=getAlbum&artist=${encodeURIComponent(artist)}&album=${encodeURIComponent(albumName)}`,
-                            ).then((r) => r.json());
-                            image =
-                                res.album?.image?.[3]["#text"] ||
-                                `https://placehold.co/500x500/1b2228/eb3486?text=${encodeURIComponent(albumName)}`;
-                        } catch (e) {
-                            image = `https://placehold.co/500x500/1b2228/eb3486?text=${encodeURIComponent(albumName)}`;
-                        }
-                    } else {
-                        const res = await fetch(
-                            `${PROXY_URL}/api/tmdb/${log.media_type}/${log.media_id}?language=en-US`,
-                        ).then((r) => r.json());
-                        if (res.success === false) throw new Error("TMDB returned an error JSON");
-                        title = res.title || res.name || "Unknown Title";
-                        image = res.poster_path
-                            ? `https://image.tmdb.org/t/p/w500${res.poster_path}`
-                            : "";
-                    }
-
-                    // --- OVERRIDE WITH CUSTOM POSTER ---
+                    const meta = await fetchProfileMediaMeta(
+                        log.media_type,
+                        log.media_id,
+                        log.media_title,
+                    );
+                    let image = meta.image;
                     const customArt = customImgsMap.get(`${log.media_type}_${log.media_id}`);
                     if (customArt && customArt.custom_poster) {
                         image = customArt.custom_poster;
                     }
 
-                    return { ...log, title, image };
+                    return { ...log, title: meta.title, image };
                 } catch (innerError) {
-                    return { ...log, title: "Unknown", image: "" };
+                    return { ...log, title: log.media_title || "Unknown", image: "" };
                 }
             }),
         );
@@ -2032,7 +1953,6 @@ async function applyFavoritesFilter(type, { showLoader = true } = {}) {
     await withSectionLoader({
         loader: homeSectionLoader,
         hide: [favSection],
-        roots: [grid],
         message: PROFILE_MESSAGES.favorites[type] || "Gathering your favorites...",
         task: run,
     });
@@ -2094,37 +2014,20 @@ async function applyRevisitFilter(type, { showLoader = true } = {}) {
         const itemsWithImages = await Promise.all(
             items.map(async (item) => {
                 let image = item.image_url;
-                try {
-                    if (!image) {
+                if (!image) {
+                    try {
+                        const meta = await fetchProfileMediaMeta(item.media_type, item.media_id);
                         if (item.media_type === "book") {
-                            const res = await fetch(
-                                `https://openlibrary.org${normalizeOpenLibraryId(item.media_id)}.json`,
-                            )
-                                .then((r) => r.json())
-                                .catch(() => ({}));
-                            image = res.covers
-                                ? `https://covers.openlibrary.org/b/id/${res.covers[0]}-M.jpg`
-                                : "";
+                            image = meta.image;
                         } else if (item.media_type === "album") {
-                            const [artist, albumName] = decodeURIComponent(item.media_id).split("|||");
-                            const res = await fetch(
-                                `${PROXY_URL}/api/music?method=getAlbum&artist=${encodeURIComponent(artist)}&album=${encodeURIComponent(albumName)}`,
-                            )
-                                .then((r) => r.json())
-                                .catch(() => ({}));
-                            image = res.album?.image?.[3]["#text"] || "";
+                            image = meta.image || "";
                         } else {
-                            const res = await fetch(
-                                `${PROXY_URL}/api/tmdb/${item.media_type}/${item.media_id}?language=en-US`,
-                            )
-                                .then((r) => r.json())
-                                .catch(() => ({}));
-                            image = res.poster_path
-                                ? `https://image.tmdb.org/t/p/w200${res.poster_path}`
+                            image = meta.posterPath
+                                ? `https://image.tmdb.org/t/p/w200${meta.posterPath}`
                                 : "";
                         }
-                    }
-                } catch (e) {}
+                    } catch (e) {}
+                }
 
                 const customArt = customImgsMap.get(`${item.media_type}_${item.media_id}`);
                 if (customArt && customArt.custom_poster) image = customArt.custom_poster;
@@ -2174,7 +2077,6 @@ async function applyRevisitFilter(type, { showLoader = true } = {}) {
     await withSectionLoader({
         loader: homeSectionLoader,
         hide: [section],
-        roots: [container],
         message: PROFILE_MESSAGES.revisit[type] || "Finding titles to revisit...",
         task: run,
     });
@@ -2193,7 +2095,6 @@ window.changeLibraryPage = async (direction) => {
     await withSectionLoader({
         loader: librarySectionLoader,
         hide: [grid, pagination],
-        roots: [grid],
         message: PROFILE_MESSAGES.library.page,
         task: async (isCurrent) => {
             currentLibraryPage += direction;

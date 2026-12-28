@@ -282,33 +282,39 @@ async function checkUserStatus() {
     const user = await header.initializeAuth(supabaseClient, () => openAuthModal());
 
     if (user) {
-        await ensureCatalogdFollow(user);
+        // This default follow check does not affect the feed, so let it run in the background.
+        void ensureCatalogdFollow(user);
 
-        const { data: customImgs } = await supabaseClient
-            .from("custom_imgs")
-            .select("*")
-            .eq("user_id", user.id);
+        // Load custom art and streaming services at the same time.
+        const [customImgsResult, profileServicesResult] = await Promise.all([
+            supabaseClient.from("custom_imgs").select("*").eq("user_id", user.id),
+            (async () => {
+                try {
+                    return await supabaseClient
+                        .from("profiles")
+                        .select("services")
+                        .eq("id", user.id)
+                        .single();
+                } catch {
+                    return { data: null };
+                }
+            })(),
+        ]);
+
+        const { data: customImgs } = customImgsResult;
         if (customImgs) {
             customImgs.forEach((img) =>
                 customImgsMap.set(`${img.media_type}_${img.media_id}`, img),
             );
         }
 
-        try {
-            const { data: profileServices } = await supabaseClient
-                .from("profiles")
-                .select("services")
-                .eq("id", user.id)
-                .single();
-            userStreamingProviderIds = (
-                (profileServices &&
-                    profileServices.services &&
-                    profileServices.services.streaming) ||
-                []
-            ).map(String);
-        } catch (e) {
-            userStreamingProviderIds = [];
-        }
+        const profileServices = profileServicesResult?.data;
+        userStreamingProviderIds = (
+            (profileServices &&
+                profileServices.services &&
+                profileServices.services.streaming) ||
+            []
+        ).map(String);
     }
 }
 
@@ -511,24 +517,12 @@ async function loadTabContent(type, subtype = currentAnimeSubfilter) {
         const combined = [...forYouItems, ...trendingItems];
 
         // =========================================
-        // 6. BUILD EVERYTHING OFF-SCREEN
+        // 6. BUILD THE FEED AND REVEAL IT RIGHT AWAY
         // =========================================
         const stagingGrid = document.createElement("div");
-        renderResults(combined, stagingGrid, true);
+        renderResults(combined, stagingGrid);
         const vibeNode = vibe ? buildIndexVibe(vibe) : null;
 
-        // =========================================
-        // 7. WAIT FOR EVERY IMAGE
-        // =========================================
-        await Promise.all([
-            prepareIndexImages(stagingGrid, signal),
-            prepareIndexImages(vibeNode, signal),
-        ]);
-        if (!isCurrent()) return;
-
-        // =========================================
-        // 8. PREPARE ANY STATUS MESSAGES
-        // =========================================
         if (failures.length || !combined.length) {
             const message = document.createElement("p");
             message.className = "meta";
@@ -539,22 +533,18 @@ async function loadTabContent(type, subtype = currentAnimeSubfilter) {
             stagingGrid.prepend(message);
         }
 
-        // =========================================
-        // 9. REVEAL ALL CONTENT TOGETHER
-        // =========================================
-        // Insert the Vibe inside the hidden tab container,
-        // directly above the media grid.
+        // Insert the Vibe directly above the media grid.
         if (vibeNode) {
             resultsGrid.before(vibeNode);
         }
 
-        // Insert all prepared media cards.
+        // Posters load on their own. The feed does not wait for them.
         resultsGrid.replaceChildren(...stagingGrid.childNodes);
 
         // Stop and hide the reusable Catalogd loader.
         loader.stop();
 
-        // Reveal the entire completed feed.
+        // Reveal the completed feed.
         indexTabContent.hidden = false;
         resultsGrid.setAttribute("aria-busy", "false");
 
@@ -1286,98 +1276,10 @@ function applyPosterFallback(image) {
     image.src = getIndexPosterFallback();
 }
 
-function waitForIndexImage(image, signal, timeout = 12000) {
-    if (signal.aborted) {
-        return Promise.resolve(false);
-    }
-
-    return new Promise((resolve) => {
-        let done = false;
-
-        const timer = setTimeout(() => finish(false), timeout);
-
-        function finish(ok) {
-            if (done) return;
-
-            done = true;
-
-            clearTimeout(timer);
-
-            signal.removeEventListener("abort", cancel);
-
-            image.removeEventListener("load", loaded);
-
-            image.removeEventListener("error", cancel);
-
-            resolve(ok);
-        }
-
-        function cancel() {
-            finish(false);
-        }
-
-        async function loaded() {
-            try {
-                await image.decode();
-
-                finish(image.naturalWidth > 0);
-            } catch {
-                finish(false);
-            }
-        }
-
-        signal.addEventListener("abort", cancel, { once: true });
-
-        image.addEventListener("load", loaded, { once: true });
-
-        image.addEventListener("error", cancel, { once: true });
-
-        // Cached images may already be ready.
-
-        if (image.complete) {
-            if (image.naturalWidth > 0) {
-                loaded();
-            } else {
-                finish(false);
-            }
-        }
-    });
-}
-
-async function prepareIndexImages(root, signal) {
-    if (!root) return;
-
-    await Promise.all(
-        [...root.querySelectorAll("img")].map(async (image) => {
-            const ok = await waitForIndexImage(image, signal);
-
-            if (ok || signal.aborted) return;
-
-            if (image.classList.contains("vibe-background")) {
-                // Failed Vibe images retain
-                // the original gradient.
-
-                const half = image.parentElement;
-
-                image.remove();
-
-                half.querySelector(".vibe-attribution, .vibe-attribution-link")?.remove();
-            } else {
-                // Use a local placeholder instead
-                // of requesting another external image.
-
-                applyPosterFallback(image);
-
-                await waitForIndexImage(image, signal, 2000);
-            }
-        }),
-    );
-}
-
 // ----------------------------------------
 // UI Rendering
 // ----------------------------------------
-function renderResults(items, targetGrid = resultsGrid, prepareImages = false) {
+function renderResults(items, targetGrid = resultsGrid) {
     targetGrid.innerHTML = "";
 
     items.forEach((item) => {
@@ -1411,7 +1313,7 @@ function renderResults(items, targetGrid = resultsGrid, prepareImages = false) {
                 ${userBadge}
                 ${forYouBadge}
                 <img alt="${item.title}"
-                    loading="${prepareImages ? "eager" : "lazy"}"
+                    loading="lazy"
                     decoding="async">
                 ${
                     ["person", "author", "user"].includes(item.type)
@@ -1426,17 +1328,15 @@ function renderResults(items, targetGrid = resultsGrid, prepareImages = false) {
             </div>`;
         const poster = card.querySelector("img");
 
-        if (!prepareImages) {
-            poster.addEventListener(
-                "error",
+        poster.addEventListener(
+            "error",
 
-                () => {
-                    applyPosterFallback(poster);
-                },
+            () => {
+                applyPosterFallback(poster);
+            },
 
-                { once: true },
-            );
-        }
+            { once: true },
+        );
 
         if (finalImage) {
             poster.src = finalImage;
@@ -1546,6 +1446,17 @@ function buildIndexVibe(vibe) {
         image.loading = "eager";
 
         image.decoding = "async";
+
+        // Failed Vibe images keep the original gradient.
+        image.addEventListener(
+            "error",
+            () => {
+                const half = image.parentElement;
+                image.remove();
+                half?.querySelector(".vibe-attribution, .vibe-attribution-link")?.remove();
+            },
+            { once: true },
+        );
 
         image.src = url;
 

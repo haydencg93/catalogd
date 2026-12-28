@@ -13,7 +13,6 @@ import {
     getMediaBadgeClass,
     getMediaBadgeLabel
 } from './core/media.js';
-import { waitForImages } from './core/utils.js';
 
 // Load configuration and initialize Supabase client
 let PROXY_URL = '';
@@ -717,7 +716,6 @@ const castContent = document.getElementById('cast-content');
 async function initCastPage() {
     try {
         await loadCastPage();
-        await waitForImages(castContent);
         castLoader.stop();
         castContent.hidden = false;
         castContent.setAttribute('aria-busy', 'false');

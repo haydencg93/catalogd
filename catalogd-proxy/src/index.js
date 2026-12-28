@@ -616,6 +616,8 @@ async function cachedJson(request, handler, maxAge) {
   }
 }
 
+// Both limiters reserve request START times. The upstream calls then run on their
+// own, so a slow response never holds back the next request from starting.
 export class MusicBrainzRateLimiter {
   constructor(state) {
     this.state = state;
@@ -623,22 +625,22 @@ export class MusicBrainzRateLimiter {
   }
 
   fetch(url) {
-    const request = this.queue.then(async () => {
+    const slotOpens = this.queue.then(async () => {
       const lastRequestAt = (await this.state.storage.get("lastRequestAt")) || 0;
       const wait = Math.max(0, 1000 - (Date.now() - lastRequestAt));
       if (wait) await new Promise((resolve) => setTimeout(resolve, wait));
 
-      const startedAt = Date.now();
-      await this.state.storage.put("lastRequestAt", startedAt);
-      return fetch(url, {
+      await this.state.storage.put("lastRequestAt", Date.now());
+    });
+    this.queue = slotOpens.catch(() => undefined);
+    return slotOpens.then(() =>
+      fetch(url, {
         headers: {
           Accept: "application/json",
           "User-Agent": MUSICBRAINZ_USER_AGENT,
         },
-      });
-    });
-    this.queue = request.then(() => undefined, () => undefined);
-    return request;
+      }),
+    );
   }
 }
 
@@ -649,16 +651,15 @@ export class TMDBRateLimiter {
   }
 
   fetch(request) {
-    const queued = this.queue.then(async () => {
+    const slotOpens = this.queue.then(async () => {
       const lastRequestAt = (await this.state.storage.get("lastRequestAt")) || 0;
       const wait = Math.max(0, TMDB_REQUEST_INTERVAL_MS - (Date.now() - lastRequestAt));
       if (wait) await new Promise((resolve) => setTimeout(resolve, wait));
 
       await this.state.storage.put("lastRequestAt", Date.now());
-      return fetch(request);
     });
-    this.queue = queued.then(() => undefined, () => undefined);
-    return queued;
+    this.queue = slotOpens.catch(() => undefined);
+    return slotOpens.then(() => fetch(request));
   }
 }
 

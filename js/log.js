@@ -9,7 +9,6 @@ import {
     getMediaBadgeLabel
 } from './core/media.js';
 import { calculateNewRating, formatTag, determineTotalPages, deriveTVScopePayload } from './logic/log-logic.js';
-import { waitForImages } from './core/utils.js';
 
 // Load configuration and initialize Supabase client
 let supabaseClient;
@@ -208,7 +207,6 @@ async function initLog() {
     setupTagsInput();
     setupActionButtons();
     document.getElementById('save-log-btn').onclick = saveLog;
-    await waitForImages(logPageContent);
     logPageLoader.stop();
     logPageContent.hidden = false;
     logPageContent.setAttribute('aria-busy', 'false');

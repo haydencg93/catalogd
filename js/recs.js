@@ -2,7 +2,7 @@
 import { loadConfig } from './core/config.js';
 import { getSupabaseClient } from './core/supabase.js';
 import './components/AppLoader.js';
-import { debounce, waitForImages } from './core/utils.js';
+import { debounce } from './core/utils.js';
 import {
     getUniversalId,
     validateVibeInput,
@@ -49,7 +49,6 @@ async function initRecs() {
         await document.querySelector('app-header')?.initializeAuth(supabaseClient);
         
         setupLiveSearch();
-        await waitForImages(pageContent);
         pageLoader.stop();
         pageContent.hidden = false;
         pageContent.setAttribute('aria-busy', 'false');
@@ -247,7 +246,6 @@ generateBtn.addEventListener('click', async () => {
 
         console.log("[S] Received recommendations!");
         await renderRecommendations(data.recommendations);
-        await waitForImages(resultsGrid);
         generateLoader.stop();
         if (resultsGrid.childElementCount > 0) {
             resultsHeader.style.display = "block";

@@ -2,7 +2,7 @@
 import { loadConfig } from './core/config.js';
 import { getSupabaseClient } from './core/supabase.js';
 import './components/AppLoader.js';
-import { waitForImages, withSectionLoader } from './core/utils.js';
+import { withSectionLoader } from './core/utils.js';
 import {
     normalizeOpenLibraryId,
     classifyTMDBItems,
@@ -120,7 +120,6 @@ async function initWatchlist() {
     allWatchlistItems = await classifyTMDBItems(items || [], PROXY_URL);
     await confirmPendingClassifications();
     await applyWatchlistFilter('all', { showLoader: false });
-    await waitForImages(pageContent);
     pageLoader.stop();
     pageContent.hidden = false;
     pageContent.setAttribute('aria-busy', 'false');
@@ -276,7 +275,6 @@ async function applyWatchlistFilter(type = 'all', { showLoader = true } = {}) {
     await withSectionLoader({
         loader: sectionLoader,
         hide: [grid, pagination],
-        roots: [grid],
         message,
         task: run,
     });
@@ -293,7 +291,6 @@ window.changeWatchlistPage = async (direction) => {
     await withSectionLoader({
         loader: sectionLoader,
         hide: [grid, pagination],
-        roots: [grid],
         message: 'Opening another page of your watchlist...',
         task: async (isCurrent) => {
             currentWatchlistPage += direction;

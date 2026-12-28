@@ -82,7 +82,9 @@ async function initDetails() {
 
         await customElements.whenDefined("app-header");
 
-        await document.querySelector("app-header")?.initializeAuth(supabaseClient);
+        // The header can sign in on its own. Page data must not wait for it.
+        const headerAuth = document.querySelector("app-header")?.initializeAuth(supabaseClient);
+        headerAuth?.catch((error) => console.warn("Header auth failed:", error));
 
         let data;
 
@@ -329,17 +331,30 @@ async function initDetails() {
         const {
             data: { session },
         } = await supabaseClient.auth.getSession();
+
+        // Load custom art and translation preferences at the same time.
+        let userPreferredLangs = [];
         if (session?.user) {
-            const { data: customArt } = await supabaseClient
-                .from("custom_imgs")
-                .select("*")
-                .eq("user_id", session.user.id)
-                .eq("media_id", String(id))
-                .eq("media_type", type)
-                .maybeSingle();
+            const [{ data: customArt }, { data: profile }] = await Promise.all([
+                supabaseClient
+                    .from("custom_imgs")
+                    .select("*")
+                    .eq("user_id", session.user.id)
+                    .eq("media_id", String(id))
+                    .eq("media_type", type)
+                    .maybeSingle(),
+                supabaseClient
+                    .from("profiles")
+                    .select("services")
+                    .eq("id", session.user.id)
+                    .single(),
+            ]);
             if (customArt) {
                 if (customArt.custom_poster) globalData.poster_path = customArt.custom_poster;
                 if (customArt.custom_background) globalData.backdrop = customArt.custom_background;
+            }
+            if (profile && profile.services && profile.services.languages) {
+                userPreferredLangs = profile.services.languages;
             }
         }
 
@@ -349,19 +364,6 @@ async function initDetails() {
 
         // Render the standardized Catalogd media badge
         document.getElementById("details-media-badge").innerHTML = renderMediaBadge(globalData);
-
-        // FETCH USER'S PREFERRED LANGUAGES FOR TRANSLATION FILTERING
-        let userPreferredLangs = [];
-        if (session?.user) {
-            const { data: profile } = await supabaseClient
-                .from("profiles")
-                .select("services")
-                .eq("id", session.user.id)
-                .single();
-            if (profile && profile.services && profile.services.languages) {
-                userPreferredLangs = profile.services.languages;
-            }
-        }
 
         // INJECT TRANSLATIONS SECTION ---
         if (data.translations && data.translations.length > 0) {
@@ -794,20 +796,12 @@ async function initDetails() {
             setupFavoritesManager(id, type),
         ];
 
-        // Prepare the initial recommendations
-        if (["movie", "tv", "book"].includes(type)) {
-            initialTasks.push(window.loadSimilar("all"));
-        }
-
         await Promise.all(initialTasks);
-
-        // WAIT FOR IMAGES
-        await Promise.all([prepareDetailsImages(detailsContent), prepareDetailsBackdrop()]);
 
         // Do not reveal content after the loading timeout
         if (timedOut) return;
 
-        // REVEAL EVERYTHING TOGETHER
+        // REVEAL NOW. POSTERS, RECOMMENDATIONS AND THE BACKDROP LOAD ON THEIR OWN.
         detailsLoader.stop();
 
         detailsBackdrop.hidden = false;
@@ -815,8 +809,10 @@ async function initDetails() {
 
         detailsContent.setAttribute("aria-busy", "false");
 
-        // This background database task does not affect the UI
-        // and should not delay revealing the Details page.
+        // Similar titles and the queue check do not hold up the page.
+        if (["movie", "tv", "book"].includes(type)) {
+            void window.loadSimilar("all");
+        }
         void checkAndQueueMedia(id, type, config);
     } catch (err) {
         console.error("Details initialization failed:", err);
@@ -855,96 +851,20 @@ const detailsImageFallback = `data:image/svg+xml;charset=UTF-8,${encodeURICompon
         </svg>
     `)}`;
 
-async function waitForDetailsImage(image, timeoutMs = 12000) {
-    if (!image || !image.getAttribute("src")) {
-        return false;
-    }
-
-    let timeout;
-    let cleanup = () => {};
-
-    try {
-        image.loading = "eager";
-
-        const imageReady = new Promise((resolve) => {
-            const finish = (result) => {
-                cleanup();
-                resolve(result);
-            };
-
-            const onLoad = async () => {
-                try {
-                    if (typeof image.decode === "function") {
-                        await image.decode();
-                    }
-
-                    finish(image.naturalWidth > 0);
-                } catch {
-                    finish(false);
-                }
-            };
-
-            const onError = () => finish(false);
-
-            cleanup = () => {
-                image.removeEventListener("load", onLoad);
-                image.removeEventListener("error", onError);
-            };
-
-            image.addEventListener("load", onLoad);
-            image.addEventListener("error", onError);
-
-            if (image.complete) {
-                if (image.naturalWidth > 0) {
-                    onLoad();
-                } else {
-                    finish(false);
-                }
-            }
-        });
-
-        const timeoutPromise = new Promise((resolve) => {
-            timeout = setTimeout(() => resolve(false), timeoutMs);
-        });
-
-        return await Promise.race([imageReady, timeoutPromise]);
-    } finally {
-        clearTimeout(timeout);
-        cleanup();
-    }
-}
-
-async function prepareDetailsImages(root) {
-    if (!root) return;
-
-    const images = [...root.querySelectorAll("img")];
-
-    await Promise.all(
-        images.map(async (image) => {
-            const loaded = await waitForDetailsImage(image);
-
-            if (!loaded) {
-                image.removeAttribute("srcset");
-                image.src = detailsImageFallback;
-
-                await waitForDetailsImage(image, 2000);
-            }
-        }),
-    );
-}
-
-async function prepareDetailsBackdrop() {
-    if (!globalData?.backdrop) return;
-
-    const image = new Image();
-    image.src = globalData.backdrop;
-
-    const loaded = await waitForDetailsImage(image);
-
-    if (!loaded) {
-        detailsBackdrop.style.backgroundImage = "none";
-    }
-}
+// Swap failed images for the inline fallback when the error happens.
+// The page never waits for images to finish loading.
+detailsContent.addEventListener(
+    "error",
+    (event) => {
+        const image = event.target;
+        if (!(image instanceof HTMLImageElement)) return;
+        if (image.dataset.fallbackApplied === "true") return;
+        image.dataset.fallbackApplied = "true";
+        image.removeAttribute("srcset");
+        image.src = detailsImageFallback;
+    },
+    true,
+);
 
 // ----------------------------------------
 // Primary Data Fetching
@@ -1048,7 +968,7 @@ function renderMainPageCast() {
             (person) => `
         <div class="cast-card ${person.isDirector ? "director-highlight" : ""}" 
              data-details-route="cast.html?personId=${encodeURIComponent(person.id)}">
-            <img src="${person.profile_path ? `https://image.tmdb.org/t/p/w185${person.profile_path}` : "https://via.placeholder.com/185x278?text=No+Photo"}" alt="${person.name}">
+            <img src="${person.profile_path ? `https://image.tmdb.org/t/p/w185${person.profile_path}` : "https://via.placeholder.com/185x278?text=No+Photo"}" alt="${person.name}" loading="lazy">
             <div class="cast-info">
                 <span class="cast-name">${person.name}</span>
                 <span class="cast-role">${person.displayRole} ${person.isDirector ? "🎬" : ""}</span>
@@ -2323,7 +2243,7 @@ window.loadSimilar = async function (filterType = "all") {
                     <div class="poster-wrapper">
                         <img
                             alt="${safeTitle}"
-                            loading="eager"
+                            loading="lazy"
                             decoding="async"
                         >
 
@@ -2351,23 +2271,25 @@ window.loadSimilar = async function (filterType = "all") {
                     </div>
                 `;
 
-                card.querySelector("img").src = item.image || detailsImageFallback;
+                const poster = card.querySelector("img");
+                poster.addEventListener(
+                    "error",
+                    () => {
+                        poster.src = detailsImageFallback;
+                    },
+                    { once: true },
+                );
+                poster.src = item.image || detailsImageFallback;
 
                 stagingGrid.appendChild(card);
             });
         }
 
         // =========================================
-        // WAIT FOR RECOMMENDATION POSTERS
+        // REVEAL RECOMMENDATIONS RIGHT AWAY
         // =========================================
-
-        await prepareDetailsImages(stagingGrid);
 
         if (!isCurrent()) return;
-
-        // =========================================
-        // REVEAL ALL RECOMMENDATIONS TOGETHER
-        // =========================================
 
         grid.replaceChildren(...stagingGrid.childNodes);
     } catch (error) {

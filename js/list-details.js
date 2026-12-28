@@ -2,7 +2,6 @@
 import { loadConfig } from './core/config.js';
 import { getSupabaseClient } from './core/supabase.js';
 import './components/AppLoader.js';
-import { waitForImages } from './core/utils.js';
 import {
     normalizeOpenLibraryId,
     getAnimeClassification,
@@ -903,7 +902,6 @@ async function initListDetails() {
     try {
         await loadListDetails();
         if (!listId) return;
-        await waitForImages(listDetailsContent);
         listDetailsLoader.stop();
         listDetailsContent.hidden = false;
         listDetailsContent.setAttribute('aria-busy', 'false');
