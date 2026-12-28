@@ -14,7 +14,9 @@
 <body>
     <app-header></app-header>
 
-    <main class="cast-container">
+    <app-loader id="cast-page-loader" class="index-feed-loading page-loader">Gathering cast &amp; crew...</app-loader>
+
+    <main id="cast-content" class="cast-container" hidden aria-busy="true">
         <section id="person-header">
             <div id="person-left-col" style="display: flex; flex-direction: column; gap: 10px; width: 280px; flex-shrink: 0;">
                 <div id="person-image-container"></div>

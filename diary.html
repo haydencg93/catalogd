@@ -13,7 +13,9 @@
 <body>
     <app-header></app-header>
 
-    <main class="diary-container">
+    <app-loader id="diary-page-loader" class="index-feed-loading page-loader">Opening your diary...</app-loader>
+
+    <main id="diary-content" class="diary-container" hidden aria-busy="true">
         <div class="diary-header">
             <h1>Diary</h1>
             <div class="diary-controls">
@@ -99,6 +101,8 @@
                     class="filter-btn"
                     data-diary-type="youtube">YouTube</button>
         </div>
+
+        <app-loader id="diary-section-loader" class="section-loader" hidden>Filtering your diary...</app-loader>
 
         <div class="table-wrapper">
             <table id="diary-table">

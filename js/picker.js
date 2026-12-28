@@ -1,15 +1,17 @@
 // Import necessary modules and functions
 import { loadConfig } from './core/config.js';
 import { getSupabaseClient } from './core/supabase.js';
+import './components/AppLoader.js';
+import { waitForImages } from './core/utils.js';
 import {
     normalizeOpenLibraryId,
     getAnimeClassification,
     getMediaBadgeClass,
-    getMediaBadgeLabel
+    getMediaBadgeLabel,
+    classifyTMDBItems,
 } from './core/media.js';
 import {
     shuffleArray,
-    isAnime,
     getActionLabel,
     evaluatePickerProviderConstraints
 } from './logic/picker-logic.js';
@@ -34,6 +36,8 @@ const specificListSelect = document.getElementById('specific-list-select');
 const servicesCheck = document.getElementById('services-filter-check');
 const rollBtn = document.getElementById('roll-btn');
 const loader = document.getElementById('loader');
+const pageLoader = document.getElementById('picker-page-loader');
+const pageContent = document.getElementById('picker-content');
 const errorMsg = document.getElementById('error-message');
 const resultContainer = document.getElementById('result-container');
 
@@ -59,6 +63,10 @@ async function initPicker() {
         supabaseClient = await getSupabaseClient();
 
         await setupHeaderAndUser();
+        await waitForImages(pageContent);
+        pageLoader.stop();
+        pageContent.hidden = false;
+        pageContent.setAttribute('aria-busy', 'false');
 
         // Listeners
         sourceSelect.addEventListener('change', handleSourceChange);
@@ -73,6 +81,7 @@ async function initPicker() {
 
     } catch (err) {
         console.error("Initialization Error:", err);
+        pageLoader.showMessage("Unable to set up the decider. Refresh the page to try again.");
     }
 }
 
@@ -127,7 +136,14 @@ async function handleSourceChange() {
         }
         
         listSelectGroup.style.display = 'block';
-        const type = mediaTypeSelect.value === 'anime' ? 'tv' : mediaTypeSelect.value;
+        const selectedType = mediaTypeSelect.value;
+        const type = selectedType === 'anime' ? 'tv' : selectedType;
+        const typeLabel =
+            selectedType === 'anime'
+                ? 'anime'
+                : { movie: 'movies', tv: 'TV shows', book: 'books', album: 'albums' }[
+                      selectedType
+                  ] || `${selectedType}s`;
         specificListSelect.innerHTML = '<option>Loading lists...</option>';
 
         // Fetch all lists the user owns or collaborates on
@@ -147,16 +163,29 @@ async function handleSourceChange() {
 
         // Only show lists that actually contain the selected media type
         const listIds = allLists.map(l => l.id);
-        const { data: validItems } = await supabaseClient.from('list_items')
-            .select('list_id')
+        let validItemsQuery = supabaseClient
+            .from('list_items')
+            .select('list_id, media_id, media_type, is_anime')
             .in('list_id', listIds)
             .eq('media_type', type);
+        if (selectedType === 'anime') {
+            // Include legacy rows that have not saved is_anime yet.
+            validItemsQuery = validItemsQuery.or('is_anime.eq.true,is_anime.is.null');
+        }
+        const { data: validItems } = await validItemsQuery;
 
-        const validListIds = new Set((validItems || []).map(i => i.list_id));
+        let listItems = validItems || [];
+        if (selectedType === 'anime' && listItems.length > 0) {
+            // Confirm legacy rows through the API before reporting these lists.
+            listItems = await classifyTMDBItems(listItems, PROXY_URL);
+            listItems = listItems.filter(item => item.is_anime === true);
+        }
+
+        const validListIds = new Set(listItems.map(i => i.list_id));
         const filteredLists = allLists.filter(l => validListIds.has(l.id));
 
         if (filteredLists.length === 0) {
-            specificListSelect.innerHTML = `<option value="">No lists contain ${type}s.</option>`;
+            specificListSelect.innerHTML = `<option value="">No lists contain ${typeLabel}.</option>`;
         } else {
             specificListSelect.innerHTML = filteredLists.map(l => `<option value="${l.id}">${l.name}</option>`).join('');
         }
@@ -176,10 +205,16 @@ async function pickRandom() {
 
     errorMsg.style.display = 'none';
     resultContainer.style.display = 'none';
-    loader.style.display = 'block';
+    loader.start("Consulting the oracle...");
 
     const selectedType = mediaTypeSelect.value;
     const type = selectedType === 'anime' ? 'tv' : selectedType;
+    const typeLabel =
+        selectedType === 'anime'
+            ? 'anime'
+            : { movie: 'movies', tv: 'TV shows', book: 'books', album: 'albums' }[
+                  selectedType
+              ] || `${selectedType}s`;
     const source = sourceSelect.value;
     const requireServices = servicesCheck.checked;
     
@@ -193,19 +228,35 @@ async function pickRandom() {
         if (source === 'taste') {
             poolIds = await getTastePool(selectedType);
         } else if (source === 'watchlist') {
-            const { data } = await supabaseClient.from('user_watchlist').select('media_id').eq('user_id', currentUser.id).eq('media_type', type);
+            let query = supabaseClient
+                .from('user_watchlist')
+                .select('media_id')
+                .eq('user_id', currentUser.id)
+                .eq('media_type', type);
+            if (selectedType === 'anime') {
+                query = query.or('is_anime.eq.true,is_anime.is.null');
+            }
+            const { data } = await query;
             poolIds = (data || []).map(d => d.media_id);
         } else if (source === 'list') {
             const listId = specificListSelect.value;
             if (!listId) throw new Error("Please select a valid list.");
-            const { data } = await supabaseClient.from('list_items').select('media_id').eq('list_id', listId).eq('media_type', type);
+            let query = supabaseClient
+                .from('list_items')
+                .select('media_id')
+                .eq('list_id', listId)
+                .eq('media_type', type);
+            if (selectedType === 'anime') {
+                query = query.or('is_anime.eq.true,is_anime.is.null');
+            }
+            const { data } = await query;
             poolIds = (data || []).map(d => d.media_id);
         } else if (source === 'rewatch') {
             poolIds = await getRewatchPool(type);
         }
 
         if (poolIds.length === 0) {
-            throw new Error(`We couldn't find enough ${type}s in that category to pick from.`);
+            throw new Error(`We couldn't find enough ${typeLabel} in that category to pick from.`);
         }
 
         // Shuffle the pool to ensure true randomness
@@ -241,44 +292,64 @@ async function pickRandom() {
         }
 
         if (!winner) {
-            throw new Error("The list doesn't contain any that are available on free services or your preferred streaming services.");
+            throw new Error(`No ${typeLabel} in that category are available on free services or your preferred streaming services.`);
         }
 
         renderWinner(winner, selectedType, winnerProviders);
+        await waitForImages(resultContainer);
+        resultContainer.style.display = 'flex';
 
     } catch (err) {
         errorMsg.textContent = err.message;
         errorMsg.style.display = 'block';
     } finally {
-        loader.style.display = 'none';
+        loader.stop();
     }
 }
 
 // ----------------------------------------
 // Data Fetching (Network)
 // ----------------------------------------
+async function fetchTrendingPoolIds(type, tmdbType) {
+    const res = await fetch(`${PROXY_URL}/api/tmdb/trending/${tmdbType}/week`).then(r => r.json());
+    const results = (res.results || []).map(item => ({ ...item, media_type: tmdbType }));
+
+    if (type !== 'anime') {
+        return results.map(item => String(item.id));
+    }
+
+    const classified = await classifyTMDBItems(results, PROXY_URL);
+    return classified
+        .filter(item => getAnimeClassification(item) === true)
+        .map(item => String(item.id));
+}
+
 // Replicates the "For You" API logic, but asks for more pages to build a pool of ~50
 async function getTastePool(type) {
     const storageType = type === 'anime' ? 'tv' : type;
     const tmdbType = type === 'anime' ? 'tv' : type;
     if (!currentUser) {
         // Fallback for non-logged in users: just grab trending
-        const res = await fetch(`${PROXY_URL}/api/tmdb/trending/${tmdbType}/week`).then(r => r.json());
-        return (res.results || []).filter(item => type !== 'anime' || isAnime(item)).map(i => String(i.id));
+        return fetchTrendingPoolIds(type, tmdbType);
     }
 
-    const { data: highlyRated } = await supabaseClient.from('media_logs')
-        .select('media_id, rating') 
+    let highlyRatedQuery = supabaseClient
+        .from('media_logs')
+        .select('media_id, rating')
         .eq('user_id', currentUser.id)
         .eq('media_type', storageType)
         .gte('rating', 4)
         .order('rating', { ascending: false })
         .limit(20);
+    if (type === 'anime') {
+        // Include legacy logs that have not saved is_anime yet.
+        highlyRatedQuery = highlyRatedQuery.or('is_anime.eq.true,is_anime.is.null');
+    }
+    const { data: highlyRated } = await highlyRatedQuery;
 
     if (!highlyRated || highlyRated.length === 0) {
         // Fallback: Trending
-        const res = await fetch(`${PROXY_URL}/api/tmdb/trending/${tmdbType}/week`).then(r => r.json());
-        return (res.results || []).filter(item => type !== 'anime' || isAnime(item)).map(i => String(i.id));
+        return fetchTrendingPoolIds(type, tmdbType);
     }
 
     let genreCounts = {};
@@ -367,7 +438,13 @@ async function fetchMediaDetails(type, id) {
 
     const tmdbType = type === 'anime' ? 'tv' : type;
     const details = await fetch(`${PROXY_URL}/api/tmdb/${tmdbType}/${id}?append_to_response=watch/providers`).then(r => r.json()).catch(() => null);
-    if (type === 'anime' && details && !isAnime(details)) return null;
+    if (
+        type === 'anime' &&
+        details &&
+        getAnimeClassification({ ...details, media_type: tmdbType }) !== true
+    ) {
+        return null;
+    }
     return details;
 }
 
@@ -420,7 +497,6 @@ function renderWinner(item, type, providers) {
         winProviders.parentElement.style.display = 'none';
     }
 
-    resultContainer.style.display = 'flex';
 }
 
 async function markAsWatching() {

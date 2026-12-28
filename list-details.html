@@ -15,7 +15,9 @@
 <body>
     <app-header></app-header>
 
-    <main class="profile-container">
+    <app-loader id="list-details-page-loader" class="index-feed-loading page-loader">Unpacking your list...</app-loader>
+
+    <main id="list-details-content" class="profile-container" hidden aria-busy="true">
         <div class="list-header-info">
             <div class="header-top-row" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 15px;">
                 <div class="header-titles">

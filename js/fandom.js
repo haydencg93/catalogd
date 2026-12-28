@@ -1,11 +1,14 @@
 // Import necessary modules and functions
 import { loadConfig } from './core/config.js';
 import { getSupabaseClient } from './core/supabase.js';
+import './components/AppLoader.js';
 import {
     getAnimeClassification,
     getMediaBadgeClass,
-    getMediaBadgeLabel
+    getMediaBadgeLabel,
+    resolveAnimeClassification,
 } from './core/media.js';
+import { waitForImages } from './core/utils.js';
 
 // Load configuration and initialize Supabase client
 let PROXY_URL = '';
@@ -34,7 +37,7 @@ const propertyMap = {
 // ----------------------------------------
 // Initialization
 // ----------------------------------------
-async function initFandomPage() {
+async function loadFandomPage() {
     const config = await loadConfig();
     supabaseClient = await getSupabaseClient();
     currentUser = await document.querySelector('app-header')?.initializeAuth(supabaseClient);
@@ -858,6 +861,21 @@ async function setupFandomFollowBtn(title, imageUrl) {
                 updateBtnUI(isFollowing);
             }
         } else {
+            if (
+                ['movie', 'tv'].includes(mediaType) &&
+                typeof currentFandomIsAnime !== 'boolean'
+            ) {
+                currentFandomIsAnime = await resolveAnimeClassification(
+                    PROXY_URL,
+                    mediaType,
+                    mediaId,
+                );
+                updateFandomBadge({
+                    media_type: mediaType,
+                    is_anime: currentFandomIsAnime,
+                });
+            }
+
             const { error } = await supabaseClient
                 .from('user_fandoms')
                 .insert({
@@ -1051,6 +1069,22 @@ function showError(message) {
     document.getElementById('fandom-title').textContent = "Lore Unavailable";
     document.getElementById('fandom-overview').textContent = message;
     document.getElementById('fandom-meta').textContent = "---";
+}
+
+const fandomLoader = document.getElementById('fandom-page-loader');
+const fandomContent = document.getElementById('fandom-content');
+
+async function initFandomPage() {
+    try {
+        await loadFandomPage();
+        await waitForImages(fandomContent);
+        fandomLoader.stop();
+        fandomContent.hidden = false;
+        fandomContent.setAttribute('aria-busy', 'false');
+    } catch (error) {
+        console.error('Fandom init error:', error);
+        fandomLoader.showMessage('Unable to load this fandom. Refresh the page to try again.');
+    }
 }
 
 initFandomPage();

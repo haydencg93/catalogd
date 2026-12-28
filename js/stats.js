@@ -1,15 +1,19 @@
 // Import necessary modules and functions
 import { loadConfig } from './core/config.js';
 import { getSupabaseClient } from './core/supabase.js';
+import './components/AppLoader.js';
 import {
     getSafeDate,
     checkIsOngoing,
     filterStatsData,
     calculateBasicStats
 } from './logic/stats-logic.js';
+import { classifyTMDBItems } from './core/media.js';
+import { waitForImages, withSectionLoader } from './core/utils.js';
 
 // Load configuration and initialize Supabase client
 let supabaseClient = null;
+let PROXY_URL = '';
 
 // Global vars
 let currentUser = null;
@@ -20,12 +24,46 @@ let currentDepth = 'all-time';
 let currentPeriod = 'all';
 let currentFilter = 'all'; 
 let isOngoingPeriod = true;
+const pageLoader = document.getElementById('stats-page-loader');
+const pageContent = document.getElementById('stats-page-content');
+const statsLoader = document.getElementById('stats-loader');
+
+const STATS_FILTER_MESSAGES = {
+    all: 'Crunching stats for all media...',
+    movie: 'Crunching your movie stats...',
+    tv: 'Crunching your TV stats...',
+    anime: 'Crunching your anime stats...',
+    book: 'Crunching your book stats...',
+    album: 'Crunching your music stats...',
+    youtube: 'Crunching your YouTube stats...',
+};
+
+async function confirmPendingLogClassifications() {
+    const pending = allMediaLogs.filter(
+        (log) =>
+            ['movie', 'tv'].includes(log.media_type) &&
+            typeof log.is_anime !== 'boolean',
+    );
+
+    if (pending.length === 0) return;
+
+    const classified = await classifyTMDBItems(pending, PROXY_URL);
+    const byId = new Map(classified.map((log) => [log.id, log.is_anime]));
+
+    allMediaLogs.forEach((log) => {
+        if (byId.has(log.id) && typeof byId.get(log.id) === 'boolean') {
+            log.is_anime = byId.get(log.id);
+        }
+    });
+}
 
 // ----------------------------------------
 // Initialization
 // ----------------------------------------
 async function initStats() {
     try {
+        const config = await loadConfig();
+        PROXY_URL = config.proxy_url;
         supabaseClient = await getSupabaseClient();
         await document.querySelector('app-header')?.initializeAuth(supabaseClient);
 
@@ -49,14 +87,20 @@ async function initStats() {
             .order('watched_on', { ascending: true });
 
         if (logs && logs.length > 0) {
-            allMediaLogs = logs;
-            earliestDate = new Date(logs[0].watched_on || logs[0].created_at);
+            allMediaLogs = await classifyTMDBItems(logs, PROXY_URL);
+            await confirmPendingLogClassifications();
+            earliestDate = new Date(allMediaLogs[0].watched_on || allMediaLogs[0].created_at);
         }
 
-        switchStatsDepth('all-time'); // Initialize UI
+        await window.switchStatsDepth('all-time'); // Initialize UI
+        await waitForImages(pageContent);
+        pageLoader.stop();
+        pageContent.hidden = false;
+        pageContent.setAttribute('aria-busy', 'false');
 
     } catch (err) {
         console.error("Stats Init Error:", err);
+        pageLoader.showMessage("Unable to load your stats. Refresh the page to try again.");
     }
 }
 
@@ -74,7 +118,7 @@ function getWeekNumber(d) {
 // ----------------------------------------
 // UI Routing & Filters
 // ----------------------------------------
-window.switchStatsDepth = (depth) => {
+window.switchStatsDepth = async (depth) => {
     currentDepth = depth;
     
     // Update active tab styling
@@ -90,7 +134,7 @@ window.switchStatsDepth = (depth) => {
 
     if (depth === 'all-time') {
         currentPeriod = 'all';
-        loadStatsData();
+        await loadStatsData('Crunching your all-time stats...');
     } 
     else if (depth === 'by-year') {
         // Generate Year Dropdown
@@ -102,7 +146,7 @@ window.switchStatsDepth = (depth) => {
         controlsContainer.innerHTML = selectHtml;
         document.getElementById('year-select').addEventListener('change', (event) => window.updatePeriod(event.target.value));
         currentPeriod = currentYear.toString();
-        loadStatsData();
+        await loadStatsData(`Crunching your ${currentPeriod} stats...`);
     }
     else if (depth === 'by-season') {
         // Generate Season & Year Dropdowns
@@ -120,11 +164,11 @@ window.switchStatsDepth = (depth) => {
             const season = document.getElementById('season-select').value;
             window.updatePeriod(`${season} ${event.target.value}`);
         });
-        generateSeasonYears(); // Populate the second dropdown based on default "Winter"
+        await window.generateSeasonYears(); // Populate the second dropdown based on default "Winter"
     }
 };
 
-window.generateSeasonYears = () => {
+window.generateSeasonYears = async () => {
     const season = document.getElementById('season-select').value;
     const yearSelect = document.getElementById('season-year-select');
     yearSelect.innerHTML = '';
@@ -146,20 +190,20 @@ window.generateSeasonYears = () => {
     }
     
     // Trigger update with combined string
-    updatePeriod(`${season} ${yearSelect.value}`);
+    await window.updatePeriod(`${season} ${yearSelect.value}`);
 };
 
-window.updatePeriod = (newPeriod) => {
+window.updatePeriod = async (newPeriod) => {
     currentPeriod = newPeriod;
-    loadStatsData();
+    await loadStatsData(`Crunching your ${newPeriod} stats...`);
 };
 
-window.filterStats = (type) => {
+window.filterStats = async (type) => {
     currentFilter = type;
     document.querySelectorAll('.filter-nav .filter-btn').forEach(btn => {
         btn.classList.toggle('active', btn.dataset.statsFilter === type);
     });
-    loadStatsData();
+    await loadStatsData(STATS_FILTER_MESSAGES[type] || 'Crunching the numbers...');
 };
 
 // ----------------------------------------
@@ -205,72 +249,82 @@ async function queueStatsForUpdate() {
     }
 }
 
-async function loadStatsData() {
-    document.getElementById('stats-content').style.display = 'none';
-    document.getElementById('stats-loader').style.display = 'block';
+async function loadStatsData(message = 'Crunching the numbers...') {
+    const statsContent = document.getElementById('stats-content');
 
-    isOngoingPeriod = checkIsOngoing(currentDepth, currentPeriod, new Date());
-    
-    const filteredLogs = filterStatsData(allMediaLogs, currentFilter, currentDepth, currentPeriod);
+    await withSectionLoader({
+        loader: statsLoader,
+        hide: [statsContent],
+        roots: [statsContent],
+        message,
+        task: async (isCurrent) => {
+            await confirmPendingLogClassifications();
+            if (!isCurrent()) return;
 
-    // 2. Fetch Heavy Stats from `user_stats`
-    const { data: dbStats } = await supabaseClient
-        .from('user_stats')
-        .select('heavy_stats, needs_update')
-        .eq('user_id', currentUser.id)
-        .eq('stat_depth', currentDepth)
-        .eq('stat_period', currentPeriod)
-        .eq('media_type', currentFilter)
-        .maybeSingle();
+            isOngoingPeriod = checkIsOngoing(currentDepth, currentPeriod, new Date());
 
-    let heavyStatsData = dbStats?.heavy_stats || {};
-    let isQueued = dbStats?.needs_update || false;
+            const filteredLogs = filterStatsData(allMediaLogs, currentFilter, currentDepth, currentPeriod);
 
-    // If no row exists at all for this period, automatically queue it
-    if (!dbStats) {
-        console.log(`No stats row found for ${currentPeriod} ${currentFilter}. Auto-queuing...`);
-        const success = await queueStatsForUpdate();
-        if (success) {
-            isQueued = true;
-        }
-    }
+            // 2. Fetch Heavy Stats from `user_stats`
+            const { data: dbStats } = await supabaseClient
+                .from('user_stats')
+                .select('heavy_stats, needs_update')
+                .eq('user_id', currentUser.id)
+                .eq('stat_depth', currentDepth)
+                .eq('stat_period', currentPeriod)
+                .eq('media_type', currentFilter)
+                .maybeSingle();
 
-    // Manage the Refresh Button UI
-    const refreshBtn = document.getElementById('refresh-stats-btn');
-    const refreshStatus = document.getElementById('refresh-status');
-    
-    if (isQueued) {
-        // If it's queued (either manually or automatically), hide button and show green text
-        refreshBtn.style.display = 'none';
-        refreshStatus.style.display = 'block';
-    } else {
-        refreshBtn.style.display = 'inline-block';
-        refreshBtn.innerText = '↻ Refresh This Period';
-        refreshBtn.disabled = false;
-        refreshStatus.style.display = 'none';
-    }
+            if (!isCurrent()) return;
 
-    // 3. Render Basic Stats & Chart
-    renderBasicStats(filteredLogs);
-    renderChart(filteredLogs);
+            let heavyStatsData = dbStats?.heavy_stats || {};
+            let isQueued = dbStats?.needs_update || false;
 
-    // 4. Render Heavy Stats / Vibes dynamically
-    const heavyArea = document.getElementById('heavy-stats-area');
-    
-    if (hasRealHeavyData(heavyStatsData)) {
-        renderHeavyStats(heavyStatsData);
-    } else if (isQueued) {
-        heavyArea.innerHTML = `<p class="meta" style="color: #10b981; margin-top: 40px; text-align: center;">Your deep insights are currently queued for processing. Check back soon!</p>`;
-    } else if (isOngoingPeriod || currentDepth === 'all-time') {
-        heavyArea.innerHTML = `<p class="meta" style="margin-top: 40px; text-align: center;">Detailed insights (Vibes, Top Actors, Genres) are automatically generated at the end of a time period. You can generate them now by clicking Refresh below.</p>`;
-    } else {
-        heavyArea.innerHTML = `<p class="meta" style="margin-top: 40px; text-align: center;">No deep insights available. Click Refresh below to generate them!</p>`;
-    }
+            // If no row exists at all for this period, automatically queue it
+            if (!dbStats) {
+                console.log(`No stats row found for ${currentPeriod} ${currentFilter}. Auto-queuing...`);
+                const success = await queueStatsForUpdate();
+                if (!isCurrent()) return;
+                if (success) {
+                    isQueued = true;
+                }
+            }
 
-    renderMilestones(filteredLogs);
+            // Manage the Refresh Button UI
+            const refreshBtn = document.getElementById('refresh-stats-btn');
+            const refreshStatus = document.getElementById('refresh-status');
 
-    document.getElementById('stats-loader').style.display = 'none';
-    document.getElementById('stats-content').style.display = 'block';
+            if (isQueued) {
+                // If it's queued (either manually or automatically), hide button and show green text
+                refreshBtn.style.display = 'none';
+                refreshStatus.style.display = 'block';
+            } else {
+                refreshBtn.style.display = 'inline-block';
+                refreshBtn.innerText = '↻ Refresh This Period';
+                refreshBtn.disabled = false;
+                refreshStatus.style.display = 'none';
+            }
+
+            // 3. Render Basic Stats & Chart
+            renderBasicStats(filteredLogs);
+            renderChart(filteredLogs);
+
+            // 4. Render Heavy Stats / Vibes dynamically
+            const heavyArea = document.getElementById('heavy-stats-area');
+
+            if (hasRealHeavyData(heavyStatsData)) {
+                renderHeavyStats(heavyStatsData);
+            } else if (isQueued) {
+                heavyArea.innerHTML = `<p class="meta" style="color: #10b981; margin-top: 40px; text-align: center;">Your deep insights are currently queued for processing. Check back soon!</p>`;
+            } else if (isOngoingPeriod || currentDepth === 'all-time') {
+                heavyArea.innerHTML = `<p class="meta" style="margin-top: 40px; text-align: center;">Detailed insights (Vibes, Top Actors, Genres) are automatically generated at the end of a time period. You can generate them now by clicking Refresh below.</p>`;
+            } else {
+                heavyArea.innerHTML = `<p class="meta" style="margin-top: 40px; text-align: center;">No deep insights available. Click Refresh below to generate them!</p>`;
+            }
+
+            renderMilestones(filteredLogs);
+        },
+    });
 }
 
 // ----------------------------------------

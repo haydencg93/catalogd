@@ -15,7 +15,9 @@
 <body>
     <app-header></app-header>
 
-    <main class="stats-container">
+    <app-loader id="stats-page-loader" class="index-feed-loading page-loader">Crunching the numbers...</app-loader>
+
+    <main id="stats-page-content" class="stats-container" hidden aria-busy="true">
         <h2 class="section-title">Your Statistics</h2>
 
         <div class="profile-tabs" id="depth-1-tabs" style="justify-content: center;">
@@ -38,9 +40,9 @@
         </div>
 
         <div id="stats-render-area" class="auth-card" style="width: 100%; max-width: 900px; margin: 0 auto; text-align: left; padding: 30px;">
-            <div id="stats-loader" style="text-align: center; color: #9ab;">Crunching the numbers...</div>
+            <app-loader id="stats-loader" hidden>Crunching the numbers...</app-loader>
             
-            <div id="stats-content" style="display: none;">
+            <div id="stats-content">
                 <div class="stats-grid" id="basic-stats-grid"></div>
                 
                 <div class="chart-container" style="margin: 40px 0; height: 300px;">

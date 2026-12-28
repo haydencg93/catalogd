@@ -13,7 +13,9 @@
 <body>
     <app-header></app-header>
 
-    <main class="recs-container">
+    <app-loader id="recs-page-loader" class="index-feed-loading page-loader">Preparing the recommendation engine...</app-loader>
+
+    <main id="recs-content" class="recs-container" hidden aria-busy="true">
         <h1 class="section-title">Discover Your Next Favorite</h1>
         <p class="recs-subtitle">Feed the ML Model a few things you love, and it will mathematically calculate what you should explore next across movies, shows, and books.</p>
 
@@ -64,6 +66,8 @@
                 <p id="status-msg" class="meta status-msg"></p>
             </div>
         </div>
+
+        <app-loader id="recs-generate-loader" hidden style="margin-top: 30px;">Crafting your recommendations...</app-loader>
 
         <h2 id="results-header" class="section-title" style="display: none; margin-top: 60px;">Your Recommendations</h2>
         <div class="grid" id="results-grid"></div>

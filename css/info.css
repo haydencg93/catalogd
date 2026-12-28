@@ -12,6 +12,10 @@
 	animation: infoFadeIn 0.5s ease both;
 }
 
+#info-content {
+	display: contents;
+}
+
 body {
 	display: grid;
 	grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -21,7 +25,8 @@ body {
 	align-content: start;
 }
 
-app-header {
+app-header,
+#info-page-loader {
 	grid-column: 1 / -1;
 }
 

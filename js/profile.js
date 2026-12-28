@@ -1,15 +1,18 @@
 // Import necessary modules and functions
 import { loadConfig } from "./core/config.js";
 import { getSupabaseClient } from "./core/supabase.js";
+import "./components/AppLoader.js";
 import {
     normalizeOpenLibraryId,
     normalizeFavorites,
+    classifyFavorites,
     matchesMediaFilter,
     filterMediaItems,
     renderMediaBadge,
     getMediaBadgeClass,
     getMediaBadgeLabel,
-    resolveAnimeClassification,
+    getAnimeClassification,
+    classifyTMDBItems,
     MEDIA_FILTER_LABELS,
 } from "./core/media.js";
 import { socialLogoSvgs as exactSocialLogoSvgs } from "./components/socialIcons.js";
@@ -18,6 +21,7 @@ import {
     calculateRevisitCandidates,
     sortTrackedEntities,
 } from "./logic/profile-logic.js";
+import { waitForImages, withSectionLoader } from "./core/utils.js";
 
 // Load configuration and initialize Supabase client
 let supabaseClient = null;
@@ -53,6 +57,106 @@ const managePeopleOrderBtn = document.getElementById("manage-people-order-btn");
 const savePeopleOrderBtn = document.getElementById("save-people-order-btn");
 const manageFandomsOrderBtn = document.getElementById("manage-fandoms-order-btn");
 const saveFandomsOrderBtn = document.getElementById("save-fandoms-order-btn");
+const pageLoader = document.getElementById("profile-page-loader");
+const pageContent = document.getElementById("profile-content");
+const profileSectionLoader = document.getElementById("profile-section-loader");
+const homeSectionLoader = document.getElementById("home-section-loader");
+const librarySectionLoader = document.getElementById("library-section-loader");
+const peopleSectionLoader = document.getElementById("people-section-loader");
+const fandomsSectionLoader = document.getElementById("fandoms-section-loader");
+const secondarySectionLoaders = [
+    homeSectionLoader,
+    librarySectionLoader,
+    peopleSectionLoader,
+    fandomsSectionLoader,
+].filter(Boolean);
+
+function isAnySectionLoading() {
+    return secondarySectionLoaders.some((loader) => loader.isLoading);
+}
+
+const PROFILE_TAB_MESSAGES = {
+    home: "Opening your profile home...",
+    library: "Gathering your library...",
+    people: "Gathering tracked people...",
+    fandoms: "Gathering followed fandoms...",
+    "on-hold": "Gathering paused and dropped titles...",
+    tags: "Gathering your tags...",
+};
+
+const PROFILE_MESSAGES = {
+    library: {
+        all: "Gathering your library...",
+        movie: "Gathering movies in your library...",
+        tv: "Gathering TV shows in your library...",
+        anime: "Gathering anime in your library...",
+        book: "Gathering books in your library...",
+        album: "Gathering albums in your library...",
+        youtube: "Gathering videos in your library...",
+        page: "Opening another page of your library...",
+    },
+    people: {
+        character: "Gathering your tracked characters...",
+        actor: "Gathering your tracked actors...",
+        crew: "Gathering your tracked crew...",
+        author: "Gathering your tracked authors...",
+        artist: "Gathering your tracked artists...",
+    },
+    fandoms: {
+        collection: "Gathering your followed collections...",
+        movie: "Gathering your followed movies...",
+        tv: "Gathering your followed TV shows...",
+        anime: "Gathering your followed anime...",
+    },
+    favorites: {
+        all: "Gathering all your favorites...",
+        movie: "Gathering your favorite movies...",
+        tv: "Gathering your favorite TV shows...",
+        anime: "Gathering your favorite anime...",
+        book: "Gathering your favorite books...",
+        album: "Gathering your favorite albums...",
+        youtube: "Gathering your favorite videos...",
+    },
+    recent: {
+        all: "Gathering your recent activity...",
+        movie: "Gathering your recent movies...",
+        tv: "Gathering your recent TV shows...",
+        anime: "Gathering your recent anime...",
+        book: "Gathering your recent books...",
+        album: "Gathering your recent albums...",
+        youtube: "Gathering your recent videos...",
+    },
+    revisit: {
+        movie: "Finding movies to rewatch...",
+        tv: "Finding TV shows to rewatch...",
+        anime: "Finding anime to rewatch...",
+        book: "Finding books to reread...",
+        album: "Finding albums to relisten to...",
+    },
+};
+
+async function confirmPendingTMDBItems(items) {
+    const pending = items.filter(
+        (item) =>
+            ["movie", "tv"].includes(item.media_type) &&
+            typeof item.is_anime !== "boolean",
+    );
+
+    if (pending.length === 0) return;
+
+    const classified = await classifyTMDBItems(pending, PROXY_URL);
+    const byKey = new Map(
+        classified.map((item) => [
+            `${item.media_type}_${item.media_id}`,
+            item.is_anime,
+        ]),
+    );
+
+    items.forEach((item) => {
+        const value = byKey.get(`${item.media_type}_${item.media_id}`);
+        if (typeof value === "boolean") item.is_anime = value;
+    });
+}
 
 // ----------------------------------------
 // Initialization
@@ -151,12 +255,17 @@ async function initProfile() {
         const canViewOnHold = isOwner || profile.show_paused_dropped_status !== false;
 
         // 4. Fetch all statuses
-        const { data: allStatuses, error: statusError } = await supabaseClient
+        let { data: allStatuses, error: statusError } = await supabaseClient
             .from("media_status")
             .select("*")
             .eq("user_id", profileUserId);
 
         if (statusError) console.error("Status Fetch Error:", statusError);
+
+        if (allStatuses?.length) {
+            allStatuses = await classifyTMDBItems(allStatuses, PROXY_URL);
+            await confirmPendingTMDBItems(allStatuses);
+        }
 
         // 5. Render Active/Hold if allowed
         if (canViewActive || canViewOnHold) {
@@ -170,7 +279,7 @@ async function initProfile() {
                 if (canViewActive) {
                     if (activeItems.length > 0) {
                         activeSection.style.display = "block";
-                        renderStatusItems(activeItems, "active-grid");
+                        await renderStatusItems(activeItems, "active-grid");
                     } else {
                         activeSection.style.display = "none";
                     }
@@ -181,7 +290,7 @@ async function initProfile() {
                 // Handle Paused/Dropped Items
                 if (canViewOnHold) {
                     if (pausedDroppedItems.length > 0) {
-                        renderStatusItems(pausedDroppedItems, "on-hold-grid");
+                        await renderStatusItems(pausedDroppedItems, "on-hold-grid");
                     } else {
                         holdGrid.innerHTML = `<p class="meta">No paused or dropped items to show.</p>`;
                     }
@@ -229,7 +338,7 @@ async function initProfile() {
 
             if (people && people.length > 0) {
                 allTrackedPeople = people;
-                filterPeople("character"); // NEW: Default to character instead of all
+                await applyPeopleFilter("character", { showLoader: false }); // NEW: Default to character instead of all
             } else if (peopleGrid)
                 peopleGrid.innerHTML = `<p class="meta">No people tracked yet.</p>`;
         } else if (peopleGrid)
@@ -253,7 +362,7 @@ async function initProfile() {
 
             if (fandoms && fandoms.length > 0) {
                 allFandoms = fandoms;
-                filterFandoms("collection");
+                await applyFandomsFilter("collection", { showLoader: false });
             } else if (fandomsGrid)
                 fandomsGrid.innerHTML = `<p class="meta">No fandoms followed yet.</p>`;
         }
@@ -478,12 +587,12 @@ async function initProfile() {
             }
 
             // Favorites
-            window.userFavorites = normalizeFavorites(profile.favorites);
-            filterFavs("all");
+            window.userFavorites = profile.favorites;
+            await applyFavoritesFilter("all", { showLoader: false });
         }
 
         // 4. UI Setup
-        setupSocialUI(loggedInUserId, profileUserId);
+        await setupSocialUI(loggedInUserId, profileUserId);
 
         // 5. Fetch Activity & Stats
         const profileLogFields = isOwner
@@ -494,13 +603,14 @@ async function initProfile() {
             .select(profileLogFields)
             .eq("user_id", profileUserId);
         if (logs) {
-            allUserLogs = logs;
-            document.getElementById("stat-count").textContent = logs.length;
-            filterRecent("all");
+            allUserLogs = await classifyTMDBItems(logs, PROXY_URL);
+            await confirmPendingTMDBItems(allUserLogs);
+            document.getElementById("stat-count").textContent = allUserLogs.length;
+            await applyRecentFilter("all", { showLoader: false });
 
             // Only calculate and show revisits if the logged-in user owns the profile
             if (isOwner) {
-                calculateRevisits();
+                await calculateRevisits();
 
                 document.getElementById("tags-tab-btn").style.display = "block";
                 renderProfileTags();
@@ -532,7 +642,7 @@ async function initProfile() {
         }
 
         allLibraryItems = buildLibraryArray(allStatuses, allUserLogs);
-        filterLibrary("all");
+        await applyLibraryFilter("all", { showLoader: false });
 
         // 7. Watchlist/Follower/Lists Counts
         const { count: watchlistCount } = await supabaseClient
@@ -563,8 +673,15 @@ async function initProfile() {
         if (listsCountEl) listsCountEl.textContent = listsCount || 0;
 
         setupSocialModalListeners();
+        await waitForImages(pageContent);
+        pageLoader.stop();
+        pageContent.hidden = false;
+        pageContent.setAttribute("aria-busy", "false");
+        const settingsSection = document.getElementById("profile-settings-section");
+        if (settingsSection) settingsSection.hidden = false;
     } catch (err) {
         console.error("Critical Profile Init Error:", err);
+        pageLoader.showMessage("Unable to load this profile. Refresh the page to try again.");
     }
 }
 
@@ -716,6 +833,15 @@ async function renderStatusItems(items, gridId) {
                     `${PROXY_URL}/api/tmdb/${item.media_type}/${item.media_id}?language=en-US`,
                 ).then((r) => r.json());
                 if (res.success === false) throw new Error("TMDB returned an error JSON");
+                if (
+                    ["movie", "tv"].includes(item.media_type) &&
+                    typeof item.is_anime !== "boolean"
+                ) {
+                    item.is_anime = getAnimeClassification({
+                        ...res,
+                        media_type: item.media_type,
+                    });
+                }
                 title = item.media_title || res.title || res.name || "Unknown Title";
                 image = res.poster_path ? `https://image.tmdb.org/t/p/w500${res.poster_path}` : "";
             }
@@ -776,32 +902,42 @@ async function renderStatusItems(items, gridId) {
         .join("");
 }
 
-function calculateRevisits() {
-    const nowMs = new Date().getTime();
-    revisitCandidates = calculateRevisitCandidates(allUserLogs, nowMs);
-    filterRevisit("movie");
+async function calculateRevisits() {
+    await applyRevisitFilter("movie", { showLoader: false });
 }
 
 // ----------------------------------------
 // Tab & Filtering Logic
 // ----------------------------------------
-window.switchTab = (tabName) => {
-    // Update Buttons
-    document.querySelectorAll(".tab-btn").forEach((btn) => {
-        btn.classList.toggle(
-            "active",
-            btn.textContent.toLowerCase().includes(tabName.replace("-", " ")),
-        );
-    });
+window.switchTab = async (tabName) => {
+    if (profileSectionLoader?.isLoading || isAnySectionLoading()) return;
+    const target = document.getElementById(`tab-${tabName}`);
+    if (!target) return;
 
-    // Update Content Visibility
-    document.querySelectorAll(".tab-content").forEach((content) => {
-        content.classList.remove("active");
+    const panels = Array.from(document.querySelectorAll(".tab-content"));
+
+    await withSectionLoader({
+        loader: profileSectionLoader,
+        hide: panels,
+        roots: [target],
+        message: PROFILE_TAB_MESSAGES[tabName] || "Opening your profile section...",
+        task: async () => {
+            // Update Buttons
+            document.querySelectorAll(".tab-btn").forEach((btn) => {
+                btn.classList.toggle(
+                    "active",
+                    btn.textContent.toLowerCase().includes(tabName.replace("-", " ")),
+                );
+            });
+
+            // Update Content Visibility
+            panels.forEach((content) => content.classList.remove("active"));
+            target.classList.add("active");
+        },
     });
-    document.getElementById(`tab-${tabName}`).classList.add("active");
 };
 
-window.filterLibrary = (type) => {
+async function applyLibraryFilter(type, { showLoader = true } = {}) {
     currentLibraryFilter = type;
     currentLibraryPage = 1;
 
@@ -809,10 +945,34 @@ window.filterLibrary = (type) => {
         button.classList.toggle("active", button.dataset.libraryFilter === type);
     });
 
-    renderLibraryPage();
+    const grid = document.getElementById("library-grid");
+    const pagination = document.getElementById("library-pagination");
+    const run = async (isCurrent) => {
+        await confirmPendingTMDBItems(allLibraryItems);
+        if (!isCurrent()) return;
+        await renderLibraryPage(isCurrent);
+    };
+
+    if (!showLoader) {
+        await run(() => true);
+        return;
+    }
+
+    await withSectionLoader({
+        loader: librarySectionLoader,
+        hide: [grid, pagination],
+        roots: [grid],
+        message: PROFILE_MESSAGES.library[type] || "Gathering your library...",
+        task: run,
+    });
+}
+
+window.filterLibrary = async (type) => {
+    if (profileSectionLoader?.isLoading || isAnySectionLoading()) return;
+    await applyLibraryFilter(type, { showLoader: true });
 };
 
-window.filterPeople = (type) => {
+async function applyPeopleFilter(type, { showLoader = true } = {}) {
     currentPeopleCategory = type;
     const peopleSection = document.getElementById("tab-people");
     if (!peopleSection) return;
@@ -829,6 +989,7 @@ window.filterPeople = (type) => {
     const grid = document.getElementById("people-grid");
     if (!grid) return;
 
+    const run = async () => {
     if (peopleSortableInstance) {
         peopleSortableInstance.destroy();
         peopleSortableInstance = null;
@@ -900,38 +1061,35 @@ window.filterPeople = (type) => {
             },
         });
     }
+    };
+
+    if (!showLoader) {
+        await run();
+        return;
+    }
+
+    await withSectionLoader({
+        loader: peopleSectionLoader,
+        hide: [grid],
+        roots: [grid],
+        message: PROFILE_MESSAGES.people[type] || "Gathering tracked people...",
+        task: run,
+    });
+}
+
+window.filterPeople = async (type) => {
+    if (profileSectionLoader?.isLoading || isAnySectionLoading()) return;
+    await applyPeopleFilter(type, { showLoader: true });
 };
 
 async function classifyMissingFandomAnime() {
-    const pending = allFandoms.filter(
-        (fandom) =>
-            ["movie", "tv"].includes(fandom.media_type) &&
-            typeof fandom.is_anime !== "boolean",
-    );
-
-    if (pending.length === 0) return;
-
-    await Promise.all(
-        pending.map(async (fandom) => {
-            fandom.is_anime = await resolveAnimeClassification(
-                PROXY_URL,
-                fandom.media_type,
-                fandom.media_id,
-            );
-        }),
-    );
+    await confirmPendingTMDBItems(allFandoms);
 }
 
-window.filterFandoms = async (type) => {
+async function applyFandomsFilter(type, { showLoader = true } = {}) {
     currentFandomsCategory = type;
     const fandomsSection = document.getElementById("tab-fandoms");
     if (!fandomsSection) return;
-
-    // Older follow rows have no saved is_anime value. Classify them
-    // only when the Anime filter is opened, so the page load stays fast.
-    if (type === "anime") {
-        await classifyMissingFandomAnime();
-    }
 
     fandomsSection.querySelectorAll("[data-fandom-filter]").forEach((button) => {
         button.classList.toggle("active", button.dataset.fandomFilter === type);
@@ -939,6 +1097,14 @@ window.filterFandoms = async (type) => {
 
     const grid = document.getElementById("fandoms-grid");
     if (!grid) return;
+
+    const run = async (isCurrent) => {
+    // Older follow rows have no saved is_anime value. Confirm them through
+    // the API before filtering by media type.
+    if (["movie", "tv", "anime"].includes(type)) {
+        await classifyMissingFandomAnime();
+        if (!isCurrent()) return;
+    }
 
     if (fandomsSortableInstance) {
         fandomsSortableInstance.destroy();
@@ -1009,23 +1175,66 @@ window.filterFandoms = async (type) => {
             },
         });
     }
+    };
+
+    if (!showLoader) {
+        await run(() => true);
+        return;
+    }
+
+    await withSectionLoader({
+        loader: fandomsSectionLoader,
+        hide: [grid],
+        roots: [grid],
+        message: PROFILE_MESSAGES.fandoms[type] || "Gathering followed fandoms...",
+        task: run,
+    });
+}
+
+window.filterFandoms = async (type) => {
+    if (profileSectionLoader?.isLoading || isAnySectionLoading()) return;
+    await applyFandomsFilter(type, { showLoader: true });
 };
 
-window.filterRecent = (type) => {
+async function applyRecentFilter(type, { showLoader = true } = {}) {
     document.querySelectorAll("[data-recent-filter]").forEach((button) => {
         button.classList.toggle("active", button.dataset.recentFilter === type);
     });
 
-    const filteredRecent = filterMediaItems(allUserLogs, type);
+    const section = document.getElementById("recent-section");
+    const grid = document.getElementById("recent-grid");
+    const run = async (isCurrent) => {
+        await confirmPendingTMDBItems(allUserLogs);
+        if (!isCurrent()) return;
+        const filteredRecent = filterMediaItems(allUserLogs, type);
+        await renderRecent(filteredRecent, isCurrent);
+    };
 
-    renderRecent(filteredRecent);
+    if (!showLoader) {
+        await run(() => true);
+        return;
+    }
+
+    await withSectionLoader({
+        loader: homeSectionLoader,
+        hide: [section],
+        roots: [grid],
+        message: PROFILE_MESSAGES.recent[type] || "Gathering your recent activity...",
+        task: run,
+    });
+}
+
+window.filterRecent = async (type) => {
+    if (profileSectionLoader?.isLoading || isAnySectionLoading()) return;
+    await applyRecentFilter(type, { showLoader: true });
 };
 
 // ----------------------------------------
 // UI Rendering
 // ----------------------------------------
-async function renderRecent(logs) {
+async function renderRecent(logs, isCurrent = () => true) {
     const grid = document.getElementById("recent-grid");
+    if (!isCurrent()) return;
     grid.innerHTML = '<p class="meta">Loading activity...</p>';
 
     if (!logs || logs.length === 0) {
@@ -1037,6 +1246,8 @@ async function renderRecent(logs) {
         .sort((a, b) => new Date(b.created_at) - new Date(a.created_at))
         .slice(0, 10);
     const config = await loadConfig();
+
+    if (!isCurrent()) return;
 
     try {
         const mediaPromises = sortedLogs.map(async (log) => {
@@ -1077,6 +1288,15 @@ async function renderRecent(logs) {
                         `${PROXY_URL}/api/tmdb/${log.media_type}/${log.media_id}?language=en-US`,
                     ).then((r) => r.json());
                     if (res.success === false) throw new Error("TMDB returned an error JSON");
+                    if (
+                        ["movie", "tv"].includes(log.media_type) &&
+                        typeof log.is_anime !== "boolean"
+                    ) {
+                        log.is_anime = getAnimeClassification({
+                            ...res,
+                            media_type: log.media_type,
+                        });
+                    }
                     title = res.title || res.name || "Unknown Title";
                     image = res.poster_path
                         ? `https://image.tmdb.org/t/p/w500${res.poster_path}`
@@ -1096,6 +1316,9 @@ async function renderRecent(logs) {
         });
 
         const fullLogs = await Promise.all(mediaPromises);
+
+        if (!isCurrent()) return;
+
         grid.innerHTML = "";
 
         fullLogs.forEach((log) => {
@@ -1142,7 +1365,9 @@ async function renderRecent(logs) {
             grid.appendChild(card);
         });
     } catch (err) {
-        grid.innerHTML = "<p class='meta'>Error loading activity.</p>";
+        if (isCurrent()) {
+            grid.innerHTML = "<p class='meta'>Error loading activity.</p>";
+        }
     }
 }
 
@@ -1163,7 +1388,9 @@ function appendSocialLink(container, name, username, href) {
     container.appendChild(link);
 }
 
-async function renderLibraryPage() {
+async function renderLibraryPage(isCurrent = () => true) {
+    if (!isCurrent()) return;
+
     // 1. Filter the master list
     const filtered = filterMediaItems(allLibraryItems, currentLibraryFilter);
 
@@ -1174,14 +1401,17 @@ async function renderLibraryPage() {
     if (currentLibraryPage < 1) currentLibraryPage = 1;
     if (currentLibraryPage > totalPages) currentLibraryPage = totalPages;
 
-    const startIndex = (currentLibraryPage - 1) * LIBRARY_PAGE_SIZE;
+    const page = currentLibraryPage;
+    const startIndex = (page - 1) * LIBRARY_PAGE_SIZE;
     const endIndex = startIndex + LIBRARY_PAGE_SIZE;
 
     // 3. Slice out just the 50 items we need for this page
     const itemsToRender = filtered.slice(startIndex, endIndex);
 
     // 4. Pass the small chunk to your existing render engine
-    await renderLibrary(itemsToRender);
+    await renderLibrary(itemsToRender, isCurrent);
+
+    if (!isCurrent()) return;
 
     // 5. Update the UI Pagination Buttons
     const paginationContainer = document.getElementById("library-pagination");
@@ -1189,9 +1419,9 @@ async function renderLibraryPage() {
 
     if (totalItems > LIBRARY_PAGE_SIZE) {
         paginationContainer.innerHTML = `
-            <button class="secondary-btn" data-library-page="-1" ${currentLibraryPage === 1 ? 'disabled style="opacity:0.5;cursor:not-allowed;"' : ""}>Previous</button>
-            <span class="meta" style="margin: 0 15px; font-weight: bold;">Page ${currentLibraryPage} of ${totalPages}</span>
-            <button class="secondary-btn" data-library-page="1" ${currentLibraryPage === totalPages ? 'disabled style="opacity:0.5;cursor:not-allowed;"' : ""}>Next</button>
+            <button class="secondary-btn" data-library-page="-1" ${page === 1 ? 'disabled style="opacity:0.5;cursor:not-allowed;"' : ""}>Previous</button>
+            <span class="meta" style="margin: 0 15px; font-weight: bold;">Page ${page} of ${totalPages}</span>
+            <button class="secondary-btn" data-library-page="1" ${page === totalPages ? 'disabled style="opacity:0.5;cursor:not-allowed;"' : ""}>Next</button>
         `;
         paginationContainer.querySelectorAll("[data-library-page]").forEach((button) => {
             button.addEventListener("click", () =>
@@ -1203,8 +1433,9 @@ async function renderLibraryPage() {
     }
 }
 
-async function renderLibrary(items) {
+async function renderLibrary(items, isCurrent = () => true) {
     const grid = document.getElementById("library-grid");
+    if (!isCurrent()) return;
     grid.innerHTML = '<p class="meta">Loading library...</p>';
 
     if (!items || items.length === 0) {
@@ -1213,6 +1444,8 @@ async function renderLibrary(items) {
     }
 
     const config = await loadConfig();
+
+    if (!isCurrent()) return;
 
     try {
         const mediaPromises = items.map(async (item) => {
@@ -1254,6 +1487,15 @@ async function renderLibrary(items) {
                         `${PROXY_URL}/api/tmdb/${item.media_type}/${item.media_id}?language=en-US`,
                     ).then((r) => r.json());
                     if (res.success === false) throw new Error("TMDB returned an error JSON");
+                    if (
+                        ["movie", "tv"].includes(item.media_type) &&
+                        typeof item.is_anime !== "boolean"
+                    ) {
+                        item.is_anime = getAnimeClassification({
+                            ...res,
+                            media_type: item.media_type,
+                        });
+                    }
                     title = item.media_title || res.title || res.name || "Unknown Title";
                     image = res.poster_path
                         ? `https://image.tmdb.org/t/p/w500${res.poster_path}`
@@ -1273,6 +1515,9 @@ async function renderLibrary(items) {
         });
 
         const fullItems = await Promise.all(mediaPromises);
+
+        if (!isCurrent()) return;
+
         grid.innerHTML = "";
 
         fullItems.forEach((item) => {
@@ -1312,7 +1557,9 @@ async function renderLibrary(items) {
             grid.appendChild(card);
         });
     } catch (err) {
-        grid.innerHTML = "<p class='meta'>Error loading library.</p>";
+        if (isCurrent()) {
+            grid.innerHTML = "<p class='meta'>Error loading library.</p>";
+        }
     }
 }
 
@@ -1726,25 +1973,30 @@ window.onclick = (event) => {
     }
 };
 
-window.filterFavs = (type) => {
+async function applyFavoritesFilter(type, { showLoader = true } = {}) {
     const favSection = document.getElementById("favorites-section");
     favSection.querySelectorAll("[data-favorites-filter]").forEach((button) => {
         button.classList.toggle("active", button.dataset.favoritesFilter === type);
     });
 
     const grid = document.getElementById("favorites-grid");
-    grid.innerHTML = "";
 
-    const favorites = normalizeFavorites(window.userFavorites);
-    const list = favorites[type] || [];
+    const run = async (isCurrent) => {
+        window.userFavorites = await classifyFavorites(window.userFavorites, PROXY_URL);
+        if (!isCurrent()) return;
 
-    if (list.length === 0) {
-        const displayType = type === "album" ? "music" : type;
-        grid.innerHTML = `<p class="meta">No ${displayType} favorites added yet.</p>`;
-        return;
-    }
+        grid.innerHTML = "";
 
-    list.forEach((item) => {
+        const favorites = normalizeFavorites(window.userFavorites);
+        const list = favorites[type] || [];
+
+        if (list.length === 0) {
+            const displayType = type === "album" ? "music" : type;
+            grid.innerHTML = `<p class="meta">No ${displayType} favorites added yet.</p>`;
+            return;
+        }
+
+        list.forEach((item) => {
         // OVERRIDE WITH CUSTOM POSTER
         let finalImage = item.image;
         const customArt = customImgsMap.get(`${item.type}_${item.id}`);
@@ -1769,7 +2021,26 @@ window.filterFavs = (type) => {
                 <div class="title">${item.title}</div>
             </div>`;
         grid.appendChild(card);
+        });
+    };
+
+    if (!showLoader) {
+        await run(() => true);
+        return;
+    }
+
+    await withSectionLoader({
+        loader: homeSectionLoader,
+        hide: [favSection],
+        roots: [grid],
+        message: PROFILE_MESSAGES.favorites[type] || "Gathering your favorites...",
+        task: run,
     });
+}
+
+window.filterFavs = async (type) => {
+    if (profileSectionLoader?.isLoading || isAnySectionLoading()) return;
+    await applyFavoritesFilter(type, { showLoader: true });
 };
 
 function setupSocialModalListeners() {
@@ -1785,7 +2056,7 @@ function setupSocialModalListeners() {
     };
 }
 
-window.filterRevisit = async (type) => {
+async function applyRevisitFilter(type, { showLoader = true } = {}) {
     // 1. Update Header Text Based on Type
     const heading = document.getElementById("revisit-heading");
     let action = "Re-Watch";
@@ -1805,94 +2076,131 @@ window.filterRevisit = async (type) => {
         button.classList.toggle("active", button.dataset.revisitFilter === type);
     });
 
+    const section = document.getElementById("revisit-section");
     const container = document.getElementById("revisit-covers");
-    container.innerHTML = '<p class="meta" style="font-size: 0.75rem; margin: 0;">Loading...</p>';
 
-    const items = revisitCandidates[type] || [];
-    if (items.length === 0) {
-        container.innerHTML = `<p class="meta" style="font-size: 0.75rem; margin: 0;">Nothing to ${action.toLowerCase()} yet!</p>`;
+    const run = async (isCurrent) => {
+        await confirmPendingTMDBItems(allUserLogs);
+        if (!isCurrent()) return;
+
+        revisitCandidates = calculateRevisitCandidates(allUserLogs, Date.now());
+        const items = revisitCandidates[type] || [];
+        if (items.length === 0) {
+            container.innerHTML = `<p class="meta" style="font-size: 0.75rem; margin: 0;">Nothing to ${action.toLowerCase()} yet!</p>`;
+            return;
+        }
+
+        // 3. Fetch Image Data
+        const itemsWithImages = await Promise.all(
+            items.map(async (item) => {
+                let image = item.image_url;
+                try {
+                    if (!image) {
+                        if (item.media_type === "book") {
+                            const res = await fetch(
+                                `https://openlibrary.org${normalizeOpenLibraryId(item.media_id)}.json`,
+                            )
+                                .then((r) => r.json())
+                                .catch(() => ({}));
+                            image = res.covers
+                                ? `https://covers.openlibrary.org/b/id/${res.covers[0]}-M.jpg`
+                                : "";
+                        } else if (item.media_type === "album") {
+                            const [artist, albumName] = decodeURIComponent(item.media_id).split("|||");
+                            const res = await fetch(
+                                `${PROXY_URL}/api/music?method=getAlbum&artist=${encodeURIComponent(artist)}&album=${encodeURIComponent(albumName)}`,
+                            )
+                                .then((r) => r.json())
+                                .catch(() => ({}));
+                            image = res.album?.image?.[3]["#text"] || "";
+                        } else {
+                            const res = await fetch(
+                                `${PROXY_URL}/api/tmdb/${item.media_type}/${item.media_id}?language=en-US`,
+                            )
+                                .then((r) => r.json())
+                                .catch(() => ({}));
+                            image = res.poster_path
+                                ? `https://image.tmdb.org/t/p/w200${res.poster_path}`
+                                : "";
+                        }
+                    }
+                } catch (e) {}
+
+                const customArt = customImgsMap.get(`${item.media_type}_${item.media_id}`);
+                if (customArt && customArt.custom_poster) image = customArt.custom_poster;
+
+                return {
+                    ...item,
+                    image: image || `https://placehold.co/100x150/1b2228/9ab?text=No+Img`,
+                };
+            }),
+        );
+
+        if (!isCurrent()) return;
+
+        // 4. Render Covers
+        container.innerHTML = "";
+        itemsWithImages.forEach((item) => {
+            const dateStr = item.date.toLocaleDateString(undefined, {
+                year: "numeric",
+                month: "short",
+                day: "numeric",
+            });
+
+            const card = document.createElement("div");
+            // Very tight formatting to keep the vertical height constrained to <= 1.25x the standard boxes
+            card.style.cssText =
+                "flex: 0 0 45px; display: flex; flex-direction: column; align-items: center; cursor: pointer; transition: transform 0.2s;";
+            card.onclick = () =>
+                (window.location.href = `details.html?id=${encodeURIComponent(item.media_id)}&type=${item.media_type}`);
+            card.onmouseover = () => (card.style.transform = "translateY(-2px)");
+            card.onmouseout = () => (card.style.transform = "none");
+
+            card.innerHTML = `
+                <img src="${item.image}" style="width: 45px; height: 68px; object-fit: cover; border-radius: 4px; box-shadow: 0 2px 6px rgba(0,0,0,0.4); margin-bottom: 3px;">
+                <div style="font-size: 0.5rem; color: #9ab; text-align: center; line-height: 1.1; width: 55px; word-wrap: break-word;">
+                    Last ${verb} on<br><span style="color: #fff; font-weight: bold;">${dateStr}</span>
+                </div>
+            `;
+            container.appendChild(card);
+        });
+    };
+
+    if (!showLoader) {
+        await run(() => true);
         return;
     }
 
-    const config = await loadConfig();
-
-    // 3. Fetch Image Data
-    const itemsWithImages = await Promise.all(
-        items.map(async (item) => {
-            let image = item.image_url;
-            try {
-                if (!image) {
-                    if (item.media_type === "book") {
-                        const res = await fetch(
-                            `https://openlibrary.org${normalizeOpenLibraryId(item.media_id)}.json`,
-                        )
-                            .then((r) => r.json())
-                            .catch(() => ({}));
-                        image = res.covers
-                            ? `https://covers.openlibrary.org/b/id/${res.covers[0]}-M.jpg`
-                            : "";
-                    } else if (item.media_type === "album") {
-                        const [artist, albumName] = decodeURIComponent(item.media_id).split("|||");
-                        const res = await fetch(
-                            `${PROXY_URL}/api/music?method=getAlbum&artist=${encodeURIComponent(artist)}&album=${encodeURIComponent(albumName)}`,
-                        )
-                            .then((r) => r.json())
-                            .catch(() => ({}));
-                        image = res.album?.image?.[3]["#text"] || "";
-                    } else {
-                        const res = await fetch(
-                            `${PROXY_URL}/api/tmdb/${item.media_type}/${item.media_id}?language=en-US`,
-                        )
-                            .then((r) => r.json())
-                            .catch(() => ({}));
-                        image = res.poster_path
-                            ? `https://image.tmdb.org/t/p/w200${res.poster_path}`
-                            : "";
-                    }
-                }
-            } catch (e) {}
-
-            const customArt = customImgsMap.get(`${item.media_type}_${item.media_id}`);
-            if (customArt && customArt.custom_poster) image = customArt.custom_poster;
-
-            return {
-                ...item,
-                image: image || `https://placehold.co/100x150/1b2228/9ab?text=No+Img`,
-            };
-        }),
-    );
-
-    // 4. Render Covers
-    container.innerHTML = "";
-    itemsWithImages.forEach((item) => {
-        const dateStr = item.date.toLocaleDateString(undefined, {
-            year: "numeric",
-            month: "short",
-            day: "numeric",
-        });
-
-        const card = document.createElement("div");
-        // Very tight formatting to keep the vertical height constrained to <= 1.25x the standard boxes
-        card.style.cssText =
-            "flex: 0 0 45px; display: flex; flex-direction: column; align-items: center; cursor: pointer; transition: transform 0.2s;";
-        card.onclick = () =>
-            (window.location.href = `details.html?id=${encodeURIComponent(item.media_id)}&type=${item.media_type}`);
-        card.onmouseover = () => (card.style.transform = "translateY(-2px)");
-        card.onmouseout = () => (card.style.transform = "none");
-
-        card.innerHTML = `
-            <img src="${item.image}" style="width: 45px; height: 68px; object-fit: cover; border-radius: 4px; box-shadow: 0 2px 6px rgba(0,0,0,0.4); margin-bottom: 3px;">
-            <div style="font-size: 0.5rem; color: #9ab; text-align: center; line-height: 1.1; width: 55px; word-wrap: break-word;">
-                Last ${verb} on<br><span style="color: #fff; font-weight: bold;">${dateStr}</span>
-            </div>
-        `;
-        container.appendChild(card);
+    await withSectionLoader({
+        loader: homeSectionLoader,
+        hide: [section],
+        roots: [container],
+        message: PROFILE_MESSAGES.revisit[type] || "Finding titles to revisit...",
+        task: run,
     });
+}
+
+window.filterRevisit = async (type) => {
+    if (profileSectionLoader?.isLoading || isAnySectionLoading()) return;
+    await applyRevisitFilter(type, { showLoader: true });
 };
 
-window.changeLibraryPage = (direction) => {
-    currentLibraryPage += direction;
-    renderLibraryPage();
+window.changeLibraryPage = async (direction) => {
+    if (profileSectionLoader?.isLoading || isAnySectionLoading()) return;
+    const grid = document.getElementById("library-grid");
+    const pagination = document.getElementById("library-pagination");
+
+    await withSectionLoader({
+        loader: librarySectionLoader,
+        hide: [grid, pagination],
+        roots: [grid],
+        message: PROFILE_MESSAGES.library.page,
+        task: async (isCurrent) => {
+            currentLibraryPage += direction;
+            await renderLibraryPage(isCurrent);
+        },
+    });
+
     // Smooth scroll back to the top of the library tab when changing pages
     document.getElementById("tab-library").scrollIntoView({ behavior: "smooth" });
 };
@@ -1943,4 +2251,7 @@ document.addEventListener(
     true,
 );
 
-initProfile();
+initProfile().catch((err) => {
+    console.error("Profile init error:", err);
+    pageLoader.showMessage("Unable to load this profile. Refresh the page to try again.");
+});

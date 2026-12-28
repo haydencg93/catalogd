@@ -1,7 +1,8 @@
 // Import necessary modules and functions
 import { loadConfig } from './core/config.js';
 import { getSupabaseClient } from './core/supabase.js';
-import { debounce } from './core/utils.js';
+import './components/AppLoader.js';
+import { debounce, waitForImages } from './core/utils.js';
 import {
     getUniversalId,
     validateVibeInput,
@@ -9,6 +10,7 @@ import {
 } from './logic/recs-logic.js';
 import {
     classifyTMDBItems,
+    getAnimeClassification,
     getMediaBadgeClass,
     getMediaBadgeLabel
 } from './core/media.js';
@@ -32,6 +34,9 @@ const generateBtn = document.getElementById('generate-btn');
 const statusMsg = document.getElementById('status-msg');
 const resultsGrid = document.getElementById('results-grid');
 const resultsHeader = document.getElementById('results-header');
+const pageLoader = document.getElementById('recs-page-loader');
+const pageContent = document.getElementById('recs-content');
+const generateLoader = document.getElementById('recs-generate-loader');
 
 // ----------------------------------------
 // Initialization
@@ -44,8 +49,13 @@ async function initRecs() {
         await document.querySelector('app-header')?.initializeAuth(supabaseClient);
         
         setupLiveSearch();
+        await waitForImages(pageContent);
+        pageLoader.stop();
+        pageContent.hidden = false;
+        pageContent.setAttribute('aria-busy', 'false');
     } catch (err) {
         console.error("[E] Could not load config.json:", err);
+        pageLoader.showMessage("Unable to prepare recommendations. Refresh the page to try again.");
         statusMsg.textContent = "Error loading configuration.";
         statusMsg.style.color = "#ff4d4d";
     }
@@ -212,6 +222,7 @@ generateBtn.addEventListener('click', async () => {
     statusMsg.textContent = "";
     resultsGrid.innerHTML = "";
     resultsHeader.style.display = "none";
+    generateLoader.start("Crafting your recommendations...");
 
     try {
         console.log("[I] Sending accurate IDs to Edge Function...");
@@ -235,13 +246,22 @@ generateBtn.addEventListener('click', async () => {
         }
 
         console.log("[S] Received recommendations!");
-        renderRecommendations(data.recommendations);
+        await renderRecommendations(data.recommendations);
+        await waitForImages(resultsGrid);
+        generateLoader.stop();
+        if (resultsGrid.childElementCount > 0) {
+            resultsHeader.style.display = "block";
+            setTimeout(() => {
+                resultsHeader.scrollIntoView({ behavior: "smooth", block: "start" });
+            }, 100);
+        }
 
     } catch (error) {
         console.error("[E] Recommendation Pipeline Error:", error);
         statusMsg.textContent = "AI Engine is currently unavailable.";
         statusMsg.style.color = "#ff4d4d";
     } finally {
+        generateLoader.stop();
         generateBtn.disabled = false;
         generateBtn.textContent = "Generate Recommendations";
     }
@@ -256,12 +276,6 @@ async function renderRecommendations(recs) {
         statusMsg.style.color = "#ffb347";
         return;
     }
-
-    resultsHeader.style.display = "block";
-    
-    setTimeout(() => {
-        resultsHeader.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }, 100);
 
     const toggle = document.getElementById('services-toggle');
     const filterStreaming = toggle && toggle.checked && userStreamingServices.length > 0;
@@ -284,6 +298,13 @@ async function renderRecommendations(recs) {
                     const providers = res['watch/providers']?.results?.US;
                     isAvailable = evaluateStreamingAvailability(providers, userStreamingServices);
                 }
+
+                // Re-confirm the category from the API so old recommendation
+                // payloads never report an unconfirmed item as non-anime.
+                rec.is_anime = getAnimeClassification({
+                    ...res,
+                    media_type: rec.media_type,
+                });
 
                 if (res.poster_path) {
                     posterUrl = `https://image.tmdb.org/t/p/w185${res.poster_path}`;

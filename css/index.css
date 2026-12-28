@@ -1242,6 +1242,30 @@ h3 {
    LEGACY LOADERS
    ========================================= */
 
+/* =========================================
+   SHARED PAGE LOADERS
+   ========================================= */
+
+/* Page content stays hidden until the page script marks it ready. */
+main[hidden] {
+    display: none !important;
+}
+
+app-loader.page-loader {
+    width: 100%;
+    max-width: 1100px;
+    margin: 60px auto;
+    padding: 0 20px;
+    box-sizing: border-box;
+}
+
+app-loader.section-loader {
+    width: 100%;
+    margin: 20px auto;
+    padding: 0 16px;
+    box-sizing: border-box;
+}
+
 /* Preserve styling for pages that have not migrated to AppLoader.js yet. */
 #loader:not(app-loader) {
     text-align: center;

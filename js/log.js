@@ -1,6 +1,7 @@
 // Import necessary modules and functions
 import { loadConfig } from './core/config.js';
 import { getSupabaseClient } from './core/supabase.js';
+import './components/AppLoader.js';
 import {
     normalizeOpenLibraryId,
     getAnimeClassification,
@@ -8,6 +9,7 @@ import {
     getMediaBadgeLabel
 } from './core/media.js';
 import { calculateNewRating, formatTag, determineTotalPages, deriveTVScopePayload } from './logic/log-logic.js';
+import { waitForImages } from './core/utils.js';
 
 // Load configuration and initialize Supabase client
 let supabaseClient;
@@ -28,6 +30,8 @@ const params = new URLSearchParams(window.location.search);
 const id = params.get('id');
 const type = params.get('type');
 const logId = params.get('logId');
+const logPageLoader = document.getElementById('log-page-loader');
+const logPageContent = document.getElementById('log-content');
 
 // ----------------------------------------
 // Initialization
@@ -172,7 +176,7 @@ async function initLog() {
     updateMediaBadge();
 
     if (logId) {
-        fetchExistingLogData();
+        await fetchExistingLogData();
     }
 
     const rewatchBtn = document.getElementById('rewatch-btn');
@@ -204,6 +208,10 @@ async function initLog() {
     setupTagsInput();
     setupActionButtons();
     document.getElementById('save-log-btn').onclick = saveLog;
+    await waitForImages(logPageContent);
+    logPageLoader.stop();
+    logPageContent.hidden = false;
+    logPageContent.setAttribute('aria-busy', 'false');
 }
 
 // ----------------------------------------
@@ -623,4 +631,7 @@ async function saveLog() {
     }
 }
 
-initLog();
+initLog().catch((err) => {
+    console.error("Log init error:", err);
+    logPageLoader.showMessage("Unable to load this log entry. Refresh the page to try again.");
+});

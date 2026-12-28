@@ -1,7 +1,8 @@
 // Import necessary modules and functions
 import { loadConfig } from './core/config.js';
 import { getSupabaseClient } from './core/supabase.js';
-import { debounce } from './core/utils.js';
+import './components/AppLoader.js';
+import { debounce, waitForImages } from './core/utils.js';
 import {
     splitProviders, 
     sortLanguages, 
@@ -14,9 +15,10 @@ import {
 import {
     MEDIA_CATEGORIES,
     MEDIA_CATEGORY_LABELS,
-    normalizeFavorites,
+    classifyFavorites,
     classifyTMDBItems,
-    getAnimeClassification
+    getAnimeClassification,
+    resolveAnimeClassification,
 } from './core/media.js';
 
 // Load configuration and initialize Supabase client
@@ -33,6 +35,8 @@ const exportAnimeCache = new Map();
 // UI Elements
 const favSearchInput = document.getElementById('fav-search-input');
 const favSearchResults = document.getElementById('fav-search-results');
+const pageLoader = document.getElementById('settings-page-loader');
+const pageContent = document.getElementById('settings-content');
 
 // ----------------------------------------
 // Initialization
@@ -143,8 +147,8 @@ async function initSettings() {
         setCheck('toggle-fandoms-status', profile.show_fandoms === true);
         setCheck('toggle-characters-status', profile.show_characters === true);
 
-        // Normalize favorites so confirmed anime is kept out of Movie and TV.
-        currentFavs = normalizeFavorites(profile.favorites);
+        // Normalize favorites and move confirmed legacy anime into Anime.
+        currentFavs = await classifyFavorites(profile.favorites, PROXY_URL);
         renderFavManager();
         
         // Ensure all provider arrays exist even if the profile object is partially defined
@@ -350,6 +354,10 @@ async function initSettings() {
     safeClick('save-services-btn', saveAllProfileData);
 
     setupFavoritesSearch();
+    await waitForImages(pageContent);
+    pageLoader.stop();
+    pageContent.hidden = false;
+    pageContent.setAttribute('aria-busy', 'false');
 }
 
 function initServicePillDelegation() {
@@ -929,12 +937,18 @@ async function exportAccountSettings(zip, user, customImgMap) {
     ];
     folder.file("HeaderInfo.csv", Papa.unparse(headerInfo));
 
-    // Favorites using extracted logic
-    const favsData = buildFavsCsvArray(profile.favorites, customImgMap);
-    
+    // Confirm legacy favorites through the API before exporting their category.
+    const classifiedFavorites = profile.favorites
+        ? await classifyFavorites(profile.favorites, PROXY_URL)
+        : null;
+    const favoritesForExport = classifiedFavorites
+        ? Object.fromEntries(MEDIA_CATEGORIES.map((category) => [category, classifiedFavorites[category] || []]))
+        : null;
+    const favsData = buildFavsCsvArray(favoritesForExport, customImgMap);
+
     // We still need to populate the exportTitleCache locally for the rest of the zip process
-    if (profile.favorites) {
-        for (const [type, list] of Object.entries(profile.favorites)) {
+    if (favoritesForExport) {
+        for (const [type, list] of Object.entries(favoritesForExport)) {
             for (const item of list) {
                 exportTitleCache.set(`${type}_${item.id}`, item.title);
             }
@@ -1084,7 +1098,7 @@ async function generateMediaData(folder, user, typesArray, filters, customImgMap
         const { data: diaryLogs, error: diaryError } = await diaryQuery;
         if (diaryError) throw new Error(`Diary Query Error: ${diaryError.message}`);
 
-        const filteredDiaryLogs = await filterExportRows(diaryLogs || [], animeOptions);
+        const filteredDiaryLogs = await filterExportRows(diaryLogs || [], animeOptions, true);
 
         for (const log of filteredDiaryLogs) {
             console.log(`[Export] Processing Diary Log ID: ${log.id}`);
@@ -1139,7 +1153,7 @@ async function generateMediaData(folder, user, typesArray, filters, customImgMap
         const { data: statLogs, error: statError } = await supabaseClient.from('media_status').select('*').eq('user_id', user.id).in('media_type', typesArray);
         if (statError) throw new Error(`Status Query Error: ${statError.message}`);
 
-        const filteredStatLogs = await filterExportRows(statLogs || [], animeOptions);
+        const filteredStatLogs = await filterExportRows(statLogs || [], animeOptions, true);
         
         for (const log of filteredStatLogs) {
             const title = log.media_title || "Unknown Title";
@@ -1166,15 +1180,14 @@ async function resolveExportAnime(type, id) {
 
     let isAnime = null;
     try {
-        const res = await fetch(`${PROXY_URL}/api/tmdb/${type}/${id}`).then(r => r.json());
-        if (res && res.id) {
-            isAnime = getAnimeClassification({ ...res, media_type: type });
-        }
+        isAnime = await resolveAnimeClassification(PROXY_URL, type, id);
     } catch (e) {
         console.warn(`Could not classify anime for export: ${type} ${id}`, e);
     }
 
-    exportAnimeCache.set(cacheKey, isAnime);
+    if (isAnime !== null) {
+        exportAnimeCache.set(cacheKey, isAnime);
+    }
     // Small buffer to respect TMDB rate limits during bulk exports.
     await new Promise(r => setTimeout(r, 50));
     return isAnime;
@@ -1190,7 +1203,7 @@ async function filterExportRows(rows, animeOptions = {}, resolveMissing = false)
     for (const row of rows) {
         let isAnime = row.is_anime;
 
-        // Old watchlist and list rows may not have a stored value.
+        // Old diary, watchlist, status, and list rows may not have a stored value.
         if (
             resolveMissing &&
             typeof isAnime !== 'boolean' &&
@@ -1199,8 +1212,11 @@ async function filterExportRows(rows, animeOptions = {}, resolveMissing = false)
             isAnime = await resolveExportAnime(row.media_type, row.media_id);
         }
 
+        const unconfirmedMovieTv =
+            ['movie', 'tv'].includes(row.media_type) && isAnime !== true && isAnime !== false;
+
         if (animeOptions.animeOnly && isAnime !== true) continue;
-        if (animeOptions.excludeAnime && isAnime === true) continue;
+        if (animeOptions.excludeAnime && (isAnime === true || unconfirmedMovieTv)) continue;
 
         output.push(row);
     }
@@ -1908,4 +1924,7 @@ document.getElementById('cancel-bulk-log').onclick = () => {
 };
 
 initServicePillDelegation();
-initSettings();
+initSettings().catch((err) => {
+    console.error("Settings init error:", err);
+    pageLoader.showMessage("Unable to load your account settings. Refresh the page to try again.");
+});

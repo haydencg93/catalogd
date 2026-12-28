@@ -14,7 +14,9 @@
 <body>
     <app-header></app-header>
 
-    <main class="details-container">
+    <app-loader id="fandom-page-loader" class="index-feed-loading page-loader">Recalling the fandom lore...</app-loader>
+
+    <main id="fandom-content" class="details-container" hidden aria-busy="true">
         <div id="left-col">
             <div id="fandom-poster-area">
                 <img id="fandom-image" src="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='500' height='750'><rect width='500' height='750' fill='%2314181c'/><text x='50%' y='50%' dominant-baseline='middle' text-anchor='middle' font-family='sans-serif' font-size='24' fill='%239ab'>Loading...</text></svg>" alt="Fandom Art">

@@ -13,7 +13,9 @@
 <body>
     <app-header></app-header>
 
-    <main class="profile-container">
+    <app-loader id="watchlist-page-loader" class="index-feed-loading page-loader">Loading your watchlist...</app-loader>
+
+    <main id="watchlist-content" class="profile-container" hidden aria-busy="true">
         <h1>My Watchlist</h1>
         <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 20px;">
             <p class="meta" id="watchlist-subtitle" style="margin: 0; border: none; padding: 0;">Loading...</p>
@@ -48,6 +50,8 @@
             </div>
         </div>
         
+        <app-loader id="watchlist-section-loader" class="section-loader" hidden>Gathering your saved titles...</app-loader>
+
         <div class="grid" id="watchlist-grid"></div>
         <div id="watchlist-pagination" style="display: flex; justify-content: center; align-items: center; gap: 15px; margin-top: 40px; margin-bottom: 20px;"></div>
 

@@ -16,7 +16,9 @@
     <body>
         <app-header></app-header>
 
-        <main>
+        <app-loader id="picker-page-loader" class="index-feed-loading page-loader">Setting up the decider...</app-loader>
+
+        <main id="picker-content" hidden aria-busy="true">
             <h2 class="section-title">Random Decider</h2>
             <p class="meta" style="text-align: center; margin-top: -20px; margin-bottom: 40px">
                 Let the algorithm cure your decision paralysis.
@@ -66,12 +68,7 @@
                 </button>
             </div>
 
-            <div
-                id="loader"
-                style="display: none; text-align: center; margin-top: 40px; color: #9ab"
-            >
-                Consulting the oracle...
-            </div>
+            <app-loader id="loader" hidden style="margin-top: 40px;">Consulting the oracle...</app-loader>
 
             <div
                 id="error-message"

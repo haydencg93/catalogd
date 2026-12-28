@@ -1,10 +1,12 @@
 // Import necessary modules and functions
 import { loadConfig } from './core/config.js';
 import { getSupabaseClient } from './core/supabase.js';
+import './components/AppLoader.js';
 import {
     normalizeOpenLibraryId,
     matchesMediaFilter,
     getAnimeClassification,
+    classifyTMDBItems,
     getMediaBadgeClass,
     getMediaBadgeLabel
 } from './core/media.js';
@@ -13,6 +15,7 @@ import {
     sortLogs,
     calculateStats
 } from './logic/diary-logic.js';
+import { debounce, waitForImages, withSectionLoader } from './core/utils.js';
 
 // Load configuration and initialize Supabase client
 let PROXY_URL = '';
@@ -30,19 +33,30 @@ let isViewerOwner = false;
 let customImgsMap = new Map();
 let currentSortColumn = 'date';
 const albumTrackCache = {};
+const diaryLoader = document.getElementById('diary-page-loader');
+const diaryContent = document.getElementById('diary-content');
+const diarySectionLoader = document.getElementById('diary-section-loader');
+const diaryStats = document.querySelector('.diary-stats');
+const diaryTableWrapper = document.querySelector('.table-wrapper');
 
-// Header Fields
-const dateHeader = document.getElementById('th-sort-date');
-if (dateHeader) dateHeader.addEventListener('click', () => toggleSort('date'));
+const DIARY_TYPE_MESSAGES = {
+    all: 'Gathering your diary entries...',
+    movie: 'Gathering your movie logs...',
+    tv: 'Gathering your TV logs...',
+    anime: 'Gathering your anime logs...',
+    book: 'Gathering your book logs...',
+    album: 'Gathering your music logs...',
+    youtube: 'Gathering your YouTube logs...',
+};
 
-const nameHeader = document.getElementById('th-sort-name');
-if (nameHeader) nameHeader.addEventListener('click', () => toggleSort('name'));
-
-const releasedHeader = document.getElementById('th-sort-released');
-if (releasedHeader) releasedHeader.addEventListener('click', () => toggleSort('released'));
-
-const ratingHeader = document.getElementById('th-sort-rating');
-if (ratingHeader) ratingHeader.addEventListener('click', () => toggleSort('rating'));
+const DIARY_FILTER_MESSAGES = {
+    'rating-filter': 'Filtering your diary by rating...',
+    'year-filter': 'Filtering your diary by release year...',
+    'liked-filter': 'Filtering your diary by likes...',
+    'review-filter': 'Filtering your diary by reviews...',
+    'rewatch-filter': 'Filtering your diary by watch history...',
+    'tag-filter': 'Filtering your diary by tag...',
+};
 
 // ----------------------------------------
 // Initizalization
@@ -135,7 +149,8 @@ async function initDiary() {
             .order('watched_on', { ascending: false })
             .order('created_at', { ascending: false });
 
-        allLogs = logs || [];
+        allLogs = await classifyTMDBItems(logs || [], PROXY_URL);
+        await confirmPendingLogClassifications();
 
         // Build Year Filter (Based on Release Year)
         const yearSelect = document.getElementById('year-filter');
@@ -178,16 +193,40 @@ async function initDiary() {
         tagSelect.innerHTML = '<option value="all">All Tags</option>'; // Reset first
         allTags.forEach(t => tagSelect.innerHTML += `<option value="${t}">${t}</option>`);
         
-        applyFilters();
+        await applyDiaryFilters({ showLoader: false });
         setupLoadMore(config);
+        await waitForImages(diaryContent);
+        diaryLoader.stop();
+        diaryContent.hidden = false;
+        diaryContent.setAttribute('aria-busy', 'false');
     } catch (err) {
         console.error("Diary init error:", err);
+        diaryLoader.showMessage("Unable to load your diary. Refresh the page to try again.");
     }
 }
 
 // ----------------------------------------
 // Data Fetching & Integration
 // ----------------------------------------
+async function confirmPendingLogClassifications() {
+    const pending = allLogs.filter(
+        (log) =>
+            ['movie', 'tv'].includes(log.media_type) &&
+            typeof log.is_anime !== 'boolean',
+    );
+
+    if (pending.length === 0) return;
+
+    const classified = await classifyTMDBItems(pending, PROXY_URL);
+    const byId = new Map(classified.map((log) => [log.id, log.is_anime]));
+
+    allLogs.forEach((log) => {
+        if (byId.has(log.id) && typeof byId.get(log.id) === 'boolean') {
+            log.is_anime = byId.get(log.id);
+        }
+    });
+}
+
 async function fetchAndFormatRow(log, config) { 
     try {
         let title, year, image, displayTitle;
@@ -233,7 +272,7 @@ async function fetchAndFormatRow(log, config) {
                 ['movie', 'tv'].includes(log.media_type) &&
                 typeof log.is_anime !== 'boolean'
             ) {
-                log.is_anime = getAnimeClassification(res);
+                log.is_anime = getAnimeClassification({ ...res, media_type: log.media_type });
             }
             
             title = log.media_title || res.title || res.name || 'Unknown Title'; // Fallback prevents "undefined"
@@ -329,9 +368,17 @@ async function fetchAndFormatRow(log, config) {
 function setupLoadMore(config) {
     const btn = document.getElementById('load-more-btn');
     if (btn) {
-        btn.onclick = () => {
-            currentPage++;
-            renderDiary(config, true);
+        btn.onclick = async () => {
+            await withSectionLoader({
+                loader: diarySectionLoader,
+                hide: [diaryTableWrapper],
+                roots: [diaryTableWrapper],
+                message: 'Loading more diary entries...',
+                task: async (isCurrent) => {
+                    currentPage++;
+                    await renderDiary(config, true, isCurrent);
+                },
+            });
         };
     }
 }
@@ -339,95 +386,92 @@ function setupLoadMore(config) {
 // ----------------------------------------
 // Business Logic & Filtering
 // ----------------------------------------
-window.applyFilters = async () => {
+function getDiarySortMessage() {
+    const labels = {
+        date: 'date',
+        name: 'name',
+        released: 'release year',
+        rating: 'rating',
+    };
+    return `Sorting your diary by ${labels[currentSortColumn] || 'date'}...`;
+}
+
+async function renderCurrentDiary(isCurrent) {
+    console.log(`[APPLY SORT] Sorting ${filteredLogs.length} items by ${currentSortColumn} in ${sortOrder} order.`);
     const config = await loadConfig();
 
-    const filters = {
-        searchTerm: document.getElementById('diary-search').value.toLowerCase(),
-        rating: document.getElementById('rating-filter').value,
-        year: document.getElementById('year-filter').value,
-        liked: document.getElementById('liked-filter').value,
-        review: document.getElementById('review-filter').value,
-        rewatch: document.getElementById('rewatch-filter').value,
-        tag: document.getElementById('tag-filter').value,
-        type: currentType
+    filteredLogs = sortLogs(filteredLogs, currentSortColumn, sortOrder);
+    currentPage = 1;
+
+    if (!isCurrent()) return;
+
+    await renderDiary(config, false, isCurrent);
+    if (!isCurrent()) return;
+    await updateStatsDisplay(config, isCurrent);
+}
+
+async function applyDiaryFilters({ showLoader = true, message = 'Filtering your diary...' } = {}) {
+    const run = async (isCurrent) => {
+        await confirmPendingLogClassifications();
+        if (!isCurrent()) return;
+
+        const filters = {
+            searchTerm: document.getElementById('diary-search').value.toLowerCase(),
+            rating: document.getElementById('rating-filter').value,
+            year: document.getElementById('year-filter').value,
+            liked: document.getElementById('liked-filter').value,
+            review: document.getElementById('review-filter').value,
+            rewatch: document.getElementById('rewatch-filter').value,
+            tag: document.getElementById('tag-filter').value,
+            type: currentType,
+        };
+
+        filteredLogs = filterLogs(allLogs, filters);
+        await renderCurrentDiary(isCurrent);
     };
 
-    // Use the extracted logic
-    filteredLogs = filterLogs(allLogs, filters);
-
-    // Ensure we call the window-attached sort function
-    if (typeof window.applyCurrentSort === 'function') {
-        window.applyCurrentSort();
+    if (!showLoader) {
+        await run(() => true);
+        return;
     }
-};
 
-// Bind directly to the window so the HTML click handlers can find it
-window.applyCurrentSort = () => {
-    console.log(`[APPLY SORT] Sorting ${filteredLogs.length} items by ${currentSortColumn} in ${sortOrder} order.`);
-    
-    // Use the extracted logic
-    filteredLogs = sortLogs(filteredLogs, currentSortColumn, sortOrder);
-
-    currentPage = 1;
-    loadConfig().then(c => {
-        renderDiary(c); 
-        updateStatsDisplay(c);
-    });
-};
-
-function applyCurrentSort() {
-    console.log(`[APPLY SORT] Sorting ${filteredLogs.length} items by ${currentSortColumn} in ${sortOrder} order.`);
-    
-    filteredLogs.sort((a, b) => {
-        let valA, valB;
-        
-        if (currentSortColumn === 'date') {
-            valA = a.watched_on ? new Date(a.watched_on).getTime() : 0;
-            valB = b.watched_on ? new Date(b.watched_on).getTime() : 0;
-        } else if (currentSortColumn === 'name') {
-            valA = (a.media_title || '').toString().toLowerCase();
-            valB = (b.media_title || '').toString().toLowerCase();
-        } else if (currentSortColumn === 'released') {
-            valA = parseInt(a.release_year);
-            valB = parseInt(b.release_year);
-        } else if (currentSortColumn === 'rating') {
-            valA = parseFloat(a.rating) || 0;
-            valB = parseFloat(b.rating) || 0;
-        }
-
-        // Safety fallback: Treat NaN values as 0 so sort doesn't crash
-        if (typeof valA === 'number' && isNaN(valA)) valA = 0;
-        if (typeof valB === 'number' && isNaN(valB)) valB = 0;
-
-        // Secondary fallback to Date
-        if (valA === valB) {
-            const tA = a.watched_on ? new Date(a.watched_on).getTime() : 0;
-            const tB = b.watched_on ? new Date(b.watched_on).getTime() : 0;
-            const safeTA = isNaN(tA) ? 0 : tA;
-            const safeTB = isNaN(tB) ? 0 : tB;
-
-            if (safeTA === safeTB) {
-                const cA = new Date(a.created_at).getTime();
-                const cB = new Date(b.created_at).getTime();
-                const diff = (isNaN(cB) ? 0 : cB) - (isNaN(cA) ? 0 : cA);
-                // Respect the asc/desc toggle even on the tie-breaker
-                return sortOrder === 'desc' ? diff : -diff; 
-            }
-            
-            const diff2 = safeTB - safeTA;
-            // Respect the asc/desc toggle even on the tie-breaker
-            return sortOrder === 'desc' ? diff2 : -diff2; 
-        }
-
-        if (valA < valB) return sortOrder === 'desc' ? 1 : -1;
-        if (valA > valB) return sortOrder === 'desc' ? -1 : 1;
-        return 0;
+    await withSectionLoader({
+        loader: diarySectionLoader,
+        hide: [diaryStats, diaryTableWrapper],
+        roots: [diaryTableWrapper],
+        message,
+        task: run,
     });
 }
 
+async function applyDiarySort({ message = getDiarySortMessage() } = {}) {
+    await withSectionLoader({
+        loader: diarySectionLoader,
+        hide: [diaryStats, diaryTableWrapper],
+        roots: [diaryTableWrapper],
+        message,
+        task: async (isCurrent) => {
+            await confirmPendingLogClassifications();
+            if (!isCurrent()) return;
+            await renderCurrentDiary(isCurrent);
+        },
+    });
+}
 
-async function updateStatsDisplay(config) {
+window.applyFilters = async () => {
+    const searchTerm = document.getElementById('diary-search')?.value.trim();
+    await applyDiaryFilters({
+        message: searchTerm ? 'Searching your diary...' : 'Filtering your diary...',
+    });
+};
+
+// Bind directly to the window so the HTML click handlers can find it
+window.applyCurrentSort = async () => {
+    await applyDiarySort();
+};
+
+
+async function updateStatsDisplay(config, isCurrent = () => true) {
     // Use the extracted logic for the math
     const stats = calculateStats(filteredLogs);
     
@@ -475,6 +519,7 @@ async function updateStatsDisplay(config) {
         let totalSongs = songLogs.length; 
         
         for (const log of albumLogs) {
+            if (!isCurrent()) return;
             if (albumTrackCache[log.media_id]) {
                 totalSongs += albumTrackCache[log.media_id];
             } else {
@@ -490,6 +535,7 @@ async function updateStatsDisplay(config) {
                 }
             }
         }
+        if (!isCurrent()) return;
         songStat.textContent = totalSongs;
     }
 }
@@ -497,11 +543,13 @@ async function updateStatsDisplay(config) {
 // ----------------------------------------
 // UI Rendering
 // ----------------------------------------
-async function renderDiary(config, append = false) {
+async function renderDiary(config, append = false, isCurrent = () => true) {
     const tbody = document.getElementById('diary-body');
     const loadMoreContainer = document.getElementById('load-more-container');
     const searchTerm = document.getElementById('diary-search').value.toLowerCase();
-    
+
+    if (!isCurrent()) return;
+
     if (!append) {
         tbody.innerHTML = '<tr><td colspan="6" style="text-align:center">Loading...</td></tr>';
         currentPage = 1;
@@ -514,6 +562,8 @@ async function renderDiary(config, append = false) {
     try {
         const rowPromises = pageItems.map(log => fetchAndFormatRow(log, config));
         const rows = await Promise.all(rowPromises);
+
+        if (!isCurrent()) return;
 
         let html = '';
         for (const rowHtml of rows) {
@@ -535,7 +585,9 @@ async function renderDiary(config, append = false) {
         loadMoreContainer.style.display = end < filteredLogs.length ? 'block' : 'none';
     } catch (err) {
         console.error("Render error:", err);
-        tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; color: red;">Error loading data.</td></tr>';
+        if (isCurrent()) {
+            tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; color: red;">Error loading data.</td></tr>';
+        }
     }
 }
 
@@ -582,40 +634,19 @@ document.addEventListener('click', function(event) {
         window.applyCurrentSort();
     }
     
-    loadConfig()
-        .then(c => renderDiary(c))
-        .catch(err => console.error("Config fetch failed:", err));
+    // Rendering is handled by applyCurrentSort above.
 });
 
 // Type Swicther
-window.filterType = (type) => {
+window.filterType = async (type) => {
     currentType = type;
     document.querySelectorAll('.filter-btn').forEach(btn => {
         btn.classList.remove('active');
         if (btn.id === `btn-${type}`) btn.classList.add('active');
     });
-    applyFilters();
-};
-
-// Date Sorting Logic
-window.toggleSort = (column) => {
-    if (column === 'date') {
-        sortOrder = sortOrder === 'desc' ? 'asc' : 'desc';
-        document.getElementById('date-sort-icon').textContent = sortOrder === 'desc' ? '↓' : '↑';
-        
-        filteredLogs.sort((a, b) => {
-            const dateA = new Date(a.watched_on || 0);
-            const dateB = new Date(b.watched_on || 0);
-            if (dateA.getTime() === dateB.getTime()) {
-                const createA = new Date(a.created_at);
-                const createB = new Date(b.created_at);
-                return sortOrder === 'desc' ? createB - createA : createA - createB;
-            }
-            return sortOrder === 'desc' ? dateB - dateA : dateA - dateB;
-        });
-
-        loadConfig().then(c => renderDiary(c));
-    }
+    await applyDiaryFilters({
+        message: DIARY_TYPE_MESSAGES[type] || 'Filtering your diary...',
+    });
 };
 
 // Review Modal
@@ -661,12 +692,20 @@ window.onclick = (event) => {
     }
 };
 
-document.getElementById('diary-search')?.addEventListener('input', () => 
-    applyFilters());
+const debouncedDiarySearch = debounce(() => {
+    const term = document.getElementById('diary-search')?.value.trim();
+    applyDiaryFilters({
+        message: term ? 'Searching your diary...' : 'Filtering your diary...',
+    });
+}, 250);
+
+document.getElementById('diary-search')?.addEventListener('input', debouncedDiarySearch);
 
 document.querySelectorAll('#advanced-filters select').forEach((select) => {
-    select.addEventListener('change', () => 
-        applyFilters());
+    select.addEventListener('change', () =>
+        applyDiaryFilters({
+            message: DIARY_FILTER_MESSAGES[select.id] || 'Filtering your diary...',
+        }));
 });
 
 document.getElementById('toggle-filters-btn')?.addEventListener('click', () => {

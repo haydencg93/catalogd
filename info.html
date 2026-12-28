@@ -13,6 +13,9 @@
 <body>
     <app-header></app-header>
 
+    <app-loader id="info-page-loader" class="index-feed-loading page-loader">Opening the guide...</app-loader>
+
+    <main id="info-content" hidden aria-busy="true">
     <div id="how-to-section">
         <h1 id="how-to">How to Use Catalogd</h1>
         <p>Welcome to Catalogd! How-To Guides will be coming soon. For questions, please refer to the Developer Documentation below:</p>
@@ -46,6 +49,8 @@
 
         </ul>
     </div>
+
+    </main>
 
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script type="module" src="js/info.js"></script>

@@ -42,9 +42,7 @@ export function checkIsOngoing(depth, period, now) {
 
 export function filterStatsData(logs, filter, depth, period) {
     return logs.filter(log => {
-        if (filter === 'anime') {
-            if (!matchesMediaFilter(log, 'anime')) return false;
-        } else if (filter !== 'all' && log.media_type !== filter) {
+        if (filter !== 'all' && !matchesMediaFilter(log, filter)) {
             return false;
         }
 

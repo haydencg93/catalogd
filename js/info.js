@@ -1,5 +1,6 @@
 // Impoort supabase client
 import { getSupabaseClient } from './core/supabase.js';
+import './components/AppLoader.js';
 
 // Check user status (logged in or not)
 async function checkUserStatus() {
@@ -13,4 +14,19 @@ async function checkUserStatus() {
     await header.initializeAuth(supabaseClient);
 }
 
-checkUserStatus();
+const infoLoader = document.getElementById('info-page-loader');
+const infoContent = document.getElementById('info-content');
+
+async function initializeInfoPage() {
+    try {
+        await checkUserStatus();
+    } catch (err) {
+        console.error('Info page init error:', err);
+    } finally {
+        infoLoader.stop();
+        infoContent.hidden = false;
+        infoContent.setAttribute('aria-busy', 'false');
+    }
+}
+
+initializeInfoPage();

@@ -13,7 +13,9 @@
 <body>
     <app-header></app-header>
 
-    <main>
+    <app-loader id="adv-search-page-loader" class="index-feed-loading page-loader">Setting up advanced search...</app-loader>
+
+    <main id="adv-search-content" hidden aria-busy="true">
         <h2 class="section-title">Advanced Search</h2>
         
         <div class="adv-search-container auth-card">
@@ -160,7 +162,7 @@
             </button>
         </div>
 
-        <div id="adv-search-loader" aria-live="polite" style="display: none; text-align: center; margin-top: 40px; color: #9ab;">Finding matches...</div>
+        <app-loader id="adv-search-loader" hidden style="margin-top: 40px;">Finding matches...</app-loader>
         <div id="results-grid" class="grid" aria-live="polite" style="margin-top: 50px;"></div>
         
         <div style="text-align: center;">

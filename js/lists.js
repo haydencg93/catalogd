@@ -1,8 +1,10 @@
 // Import necessary modules and functions
 import { loadConfig } from './core/config.js';
 import { getSupabaseClient } from './core/supabase.js';
+import './components/AppLoader.js';
 import { normalizeOpenLibraryId } from './core/media.js';
 import { processFetchedLists, filterListsByCategory } from './logic/lists-logic.js';
+import { waitForImages, withSectionLoader } from './core/utils.js';
 
 // Load configuration and initialize Supabase client
 let PROXY_URL = '';
@@ -16,11 +18,20 @@ let listsSortableInstance = null;
 let listOwnerId = null;
 let isViewerOwner = false;
 const customImgsMap = new Map();
+const listsLoader = document.getElementById('lists-page-loader');
+const listsContent = document.getElementById('lists-content');
+const listsSectionLoader = document.getElementById('lists-section-loader');
+
+const LIST_TAB_MESSAGES = {
+    owned: 'Gathering your owned lists...',
+    shared: 'Gathering lists shared with you...',
+    tier: 'Gathering your tier lists...',
+};
 
 // ----------------------------------------
 // Initialization
 // ----------------------------------------
-async function initLists() {
+async function loadLists() {
     const config = await loadConfig();
     PROXY_URL = config.proxy_url;
     supabaseClient = await getSupabaseClient();
@@ -126,7 +137,7 @@ async function initLists() {
         }
     };
 
-    fetchUserLists(listOwnerId, currentUserId);
+    await fetchUserLists(listOwnerId, currentUserId);
 }
 
 // ----------------------------------------
@@ -160,7 +171,7 @@ async function fetchUserLists(userId, currentUserId) {
         // Delegate to pure logic function
         allFetchedLists = processFetchedLists(ownedLists, collabRecords, listOwnerId, currentUserId, visitorCollabs, isViewerOwner);
 
-        filterLists(currentListTab); 
+        await applyListFilter(currentListTab, { showLoader: false });
 
     } catch (err) {
         console.error("Critical Fetch Error:", err);
@@ -171,8 +182,7 @@ async function fetchUserLists(userId, currentUserId) {
 // ----------------------------------------
 // State Management & Filtering
 // ----------------------------------------
-// Window level filter function to handle tab clicks
-window.filterLists = (category) => {
+async function applyListFilter(category, { showLoader = true } = {}) {
     currentListTab = category;
 
     // Update Tab UI
@@ -186,15 +196,38 @@ window.filterLists = (category) => {
         }
     });
 
-    renderFilteredLists();
+    const container = document.getElementById('lists-container');
+    const message = LIST_TAB_MESSAGES[category] || 'Gathering your lists...';
+
+    if (!showLoader) {
+        await renderFilteredLists(() => true);
+        return;
+    }
+
+    await withSectionLoader({
+        loader: listsSectionLoader,
+        hide: [container],
+        roots: [container],
+        message,
+        task: async (isCurrent) => {
+            await renderFilteredLists(isCurrent);
+        },
+    });
+}
+
+// Window level filter function to handle tab clicks
+window.filterLists = async (category) => {
+    await applyListFilter(category, { showLoader: true });
 };
 
 // ----------------------------------------
 // UI Rendering
 // ----------------------------------------
-async function renderFilteredLists() {
+async function renderFilteredLists(isCurrent = () => true) {
     const container = document.getElementById('lists-container');
-    
+
+    if (!isCurrent()) return;
+
     if (listsSortableInstance) {
         listsSortableInstance.destroy();
         listsSortableInstance = null;
@@ -204,13 +237,17 @@ async function renderFilteredLists() {
     const filtered = filterListsByCategory(allFetchedLists, currentListTab, listOwnerId);
 
     if (filtered.length === 0) {
-        container.innerHTML = "<p class='meta'>No lists found in this category.</p>";
+        if (isCurrent()) {
+            container.innerHTML = "<p class='meta'>No lists found in this category.</p>";
+        }
         return;
     }
 
+    if (!isCurrent()) return;
     container.innerHTML = '';
 
     for (const list of filtered) {
+        if (!isCurrent()) return;
         const isShared = list.user_id !== listOwnerId;
         const firstItems = (list.list_items || [])
             .sort((a, b) => new Date(a.added_at) - new Date(b.added_at))
@@ -274,10 +311,11 @@ async function renderFilteredLists() {
                 <p class="meta" style="margin:0;">${list.list_items?.length || 0} items</p>
             </div>
         `;
+        if (!isCurrent()) return;
         container.appendChild(listCard);
     }
 
-    if (isViewerOwner && isManagingLists) {
+    if (isCurrent() && isViewerOwner && isManagingLists) {
         listsSortableInstance = new Sortable(container, {
             animation: 150,
             ghostClass: 'sortable-ghost'
@@ -343,5 +381,19 @@ async function saveListsOrder() {
 document.querySelectorAll('[data-list-filter]').forEach((button) => {
     button.addEventListener('click', () => window.filterLists(button.dataset.listFilter));
 });
+
+async function initLists() {
+    try {
+        await loadLists();
+        if (!listOwnerId) return;
+        await waitForImages(listsContent);
+        listsLoader.stop();
+        listsContent.hidden = false;
+        listsContent.setAttribute('aria-busy', 'false');
+    } catch (err) {
+        console.error('Lists init error:', err);
+        listsLoader.showMessage('Unable to load your lists. Refresh the page to try again.');
+    }
+}
 
 initLists();

@@ -151,26 +151,42 @@ export async function resolveAnimeClassification(proxyUrl, mediaType, mediaId) {
 
     if (!animeLookupCache.has(key)) {
         const request = (async () => {
-            try {
-                const response = await fetch(
-                    `${proxyUrl}/api/tmdb/${mediaType}/${encodeURIComponent(mediaId)}`,
-                );
+            const maxAttempts = 2;
 
-                if (!response.ok) return null;
+            for (let attempt = 0; attempt < maxAttempts; attempt++) {
+                try {
+                    const response = await fetch(
+                        `${proxyUrl}/api/tmdb/${mediaType}/${encodeURIComponent(mediaId)}`,
+                    );
 
-                const data = await response.json();
+                    if (!response.ok) {
+                        const retryable = response.status === 429 || response.status >= 500;
+                        if (retryable && attempt < maxAttempts - 1) {
+                            await new Promise((resolve) => setTimeout(resolve, 250));
+                            continue;
+                        }
+                        return null;
+                    }
 
-                if (data.success === false) return null;
+                    const data = await response.json();
 
-                return getAnimeClassification({
-                    ...data,
-                    media_type: mediaType,
-                });
-            } catch (error) {
-                console.warn("Anime classification failed:", mediaType, mediaId, error);
+                    if (data.success === false) return null;
 
-                return null;
+                    return getAnimeClassification({
+                        ...data,
+                        media_type: mediaType,
+                    });
+                } catch (error) {
+                    if (attempt < maxAttempts - 1) {
+                        await new Promise((resolve) => setTimeout(resolve, 250));
+                        continue;
+                    }
+                    console.warn("Anime classification failed:", mediaType, mediaId, error);
+                    return null;
+                }
             }
+
+            return null;
         })();
 
         animeLookupCache.set(key, request);
@@ -422,7 +438,7 @@ export function normalizeFavorites(favorites) {
     }
 
     // Remove confirmed anime from regular favorites.
-    // Do not automatically migrate them into Anime.
+    // classifyFavorites() handles moving confirmed legacy anime into Anime.
 
     normalized.movie = normalized.movie.filter((item) => getAnimeClassification(item) !== true);
 
@@ -431,4 +447,56 @@ export function normalizeFavorites(favorites) {
     normalized.all = buildTopAllFavorites(normalized);
 
     return normalized;
+}
+
+export async function classifyFavorites(favorites, proxyUrl) {
+    const normalized = normalizeFavorites(favorites);
+
+    const classifyBucket = async (items) => {
+        const needsLookup = items.some(
+            (item) =>
+                ["movie", "tv"].includes(getStorageMediaType(item)) &&
+                typeof item.is_anime !== "boolean",
+        );
+
+        if (!needsLookup) return items;
+
+        return classifyTMDBItems(
+            items.map((item) => {
+                const type = getStorageMediaType(item);
+
+                return ["movie", "tv"].includes(type)
+                    ? { ...item, media_type: type }
+                    : item;
+            }),
+            proxyUrl,
+        );
+    };
+
+    const movieItems = await classifyBucket(normalized.movie);
+    const tvItems = await classifyBucket(normalized.tv);
+    const animeItems = await classifyBucket(normalized.anime);
+    const next = createEmptyFavorites();
+    next.book = normalized.book;
+    next.album = normalized.album;
+    next.youtube = normalized.youtube;
+
+    [...movieItems, ...tvItems, ...animeItems].forEach((item) => {
+        const storageType = getStorageMediaType(item);
+        const classification = getAnimeClassification(item);
+
+        if (classification === true) {
+            next.anime.push({ ...item, is_anime: true });
+        } else if (["movie", "tv"].includes(storageType)) {
+            next[storageType].push(item);
+        } else if (storageType && storageType !== "anime") {
+            next[storageType]?.push(item);
+        } else {
+            next.anime.push(item);
+        }
+    });
+
+    next.all = buildTopAllFavorites(next);
+
+    return next;
 }

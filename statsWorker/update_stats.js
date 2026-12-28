@@ -306,6 +306,9 @@ async function processUserQueue(config, i, totalQueueLength) {
             query = query.in('media_type', ['movie', 'tv']).eq('is_anime', true);
         } else if (config.media_type !== 'all') {
             query = query.eq('media_type', config.media_type);
+            if (['movie', 'tv'].includes(config.media_type)) {
+                query = query.eq('is_anime', false);
+            }
         }
         const { data: rawLogs } = await query;
 

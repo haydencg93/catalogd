@@ -1,8 +1,11 @@
 // Import necessary modules and functions
 import { loadConfig } from './core/config.js';
 import { getSupabaseClient } from './core/supabase.js';
+import './components/AppLoader.js';
+import { waitForImages, withSectionLoader } from './core/utils.js';
 import {
     normalizeOpenLibraryId,
+    classifyTMDBItems,
     getAnimeClassification,
     renderMediaBadge,
     MEDIA_FILTER_LABELS
@@ -21,6 +24,19 @@ let currentWatchlistPage = 1;
 const WATCHLIST_PAGE_SIZE = 50;
 let currentWatchlistFilter = 'all';
 let customImgsMap = new Map();
+const pageLoader = document.getElementById('watchlist-page-loader');
+const pageContent = document.getElementById('watchlist-content');
+const sectionLoader = document.getElementById('watchlist-section-loader');
+
+const WATCHLIST_FILTER_MESSAGES = {
+    all: 'Gathering all your saved titles...',
+    movie: 'Gathering your saved movies...',
+    tv: 'Gathering your saved TV shows...',
+    anime: 'Gathering your saved anime...',
+    book: 'Gathering your saved books...',
+    album: 'Gathering your saved albums...',
+    youtube: 'Gathering your saved videos...',
+};
 
 // ----------------------------------------
 // Initialization
@@ -101,14 +117,41 @@ async function initWatchlist() {
         .eq('user_id', watchlistOwnerId)
         .order('created_at', { ascending: false });
 
-    allWatchlistItems = items || [];
-    filterWatchlist('all');
+    allWatchlistItems = await classifyTMDBItems(items || [], PROXY_URL);
+    await confirmPendingClassifications();
+    await applyWatchlistFilter('all', { showLoader: false });
+    await waitForImages(pageContent);
+    pageLoader.stop();
+    pageContent.hidden = false;
+    pageContent.setAttribute('aria-busy', 'false');
 }
 
 // ----------------------------------------
 // Data Fetching & Base Rendering
 // ----------------------------------------
-async function renderWatchlist(items) {
+async function confirmPendingClassifications() {
+    const pending = allWatchlistItems.filter(
+        (item) =>
+            ['movie', 'tv'].includes(item.media_type) &&
+            typeof item.is_anime !== 'boolean',
+    );
+
+    if (pending.length === 0) return;
+
+    const classified = await classifyTMDBItems(pending, PROXY_URL);
+    const byKey = new Map(
+        classified.map((item) => [`${item.media_type}_${item.media_id}`, item.is_anime]),
+    );
+
+    allWatchlistItems.forEach((item) => {
+        const key = `${item.media_type}_${item.media_id}`;
+        if (byKey.has(key) && typeof byKey.get(key) === 'boolean') {
+            item.is_anime = byKey.get(key);
+        }
+    });
+}
+
+async function renderWatchlist(items, isCurrent = () => true) {
     const grid = document.getElementById('watchlist-grid');
 
     try {
@@ -141,7 +184,10 @@ async function renderWatchlist(items) {
                         ['movie', 'tv'].includes(item.media_type) &&
                         typeof item.is_anime !== 'boolean'
                     ) {
-                        item.is_anime = getAnimeClassification(res);
+                        item.is_anime = getAnimeClassification({
+                            ...res,
+                            media_type: item.media_type,
+                        });
                     }
                     title = item.media_title || res.title || res.name || 'Unknown Title';
                     image = res.poster_path ? `https://image.tmdb.org/t/p/w500${res.poster_path}` : 'https://placehold.co/500x750/1b2228/9ab?text=No+Image';
@@ -160,8 +206,10 @@ async function renderWatchlist(items) {
         });
 
         const fullItems = await Promise.all(mediaPromises);
-        
-        // Remove loading spinner and render cards
+
+        if (!isCurrent()) return;
+
+        // Render cards
         grid.innerHTML = '';
 
         fullItems.forEach(item => {
@@ -197,34 +245,67 @@ async function renderWatchlist(items) {
 // ----------------------------------------
 // State Management (Filters & Pagination)
 // ----------------------------------------
-window.filterWatchlist = (type = 'all') => {
-
+async function applyWatchlistFilter(type = 'all', { showLoader = true } = {}) {
     currentWatchlistFilter = type;
-
     currentWatchlistPage = 1;
 
     document.querySelectorAll(
         '[data-watchlist-filter]'
     ).forEach(button => {
-
         button.classList.toggle(
             'active',
             button.dataset.watchlistFilter === type
         );
-
     });
 
-    renderWatchlistPage();
+    const grid = document.getElementById('watchlist-grid');
+    const pagination = document.getElementById('watchlist-pagination');
+    const message = WATCHLIST_FILTER_MESSAGES[type] || 'Filtering your watchlist...';
+
+    const run = async (isCurrent) => {
+        await confirmPendingClassifications();
+        if (!isCurrent()) return;
+        await renderWatchlistPage(isCurrent);
+    };
+
+    if (!showLoader) {
+        await run(() => true);
+        return;
+    }
+
+    await withSectionLoader({
+        loader: sectionLoader,
+        hide: [grid, pagination],
+        roots: [grid],
+        message,
+        task: run,
+    });
+}
+
+window.filterWatchlist = async (type = 'all') => {
+    await applyWatchlistFilter(type, { showLoader: true });
 };
 
-window.changeWatchlistPage = (direction) => {
-    currentWatchlistPage += direction;
-    renderWatchlistPage();
+window.changeWatchlistPage = async (direction) => {
+    const grid = document.getElementById('watchlist-grid');
+    const pagination = document.getElementById('watchlist-pagination');
+
+    await withSectionLoader({
+        loader: sectionLoader,
+        hide: [grid, pagination],
+        roots: [grid],
+        message: 'Opening another page of your watchlist...',
+        task: async (isCurrent) => {
+            currentWatchlistPage += direction;
+            await renderWatchlistPage(isCurrent);
+        },
+    });
+
     // Smooth scroll back to the top
     document.querySelector('h1').scrollIntoView({ behavior: 'smooth' });
 };
 
-async function renderWatchlistPage() {
+async function renderWatchlistPage(isCurrent = () => true) {
     // 1. Delegate math to the pure function
     const { paginatedItems, totalPages, boundedCurrentPage, totalFilteredItems } = calculatePagination(
         allWatchlistItems, 
@@ -232,7 +313,9 @@ async function renderWatchlistPage() {
         WATCHLIST_PAGE_SIZE, 
         currentWatchlistFilter
     );
-    
+
+    if (!isCurrent()) return;
+
     // Sync the global variable with the mathematically bounded result
     currentWatchlistPage = boundedCurrentPage;
 
@@ -249,7 +332,9 @@ async function renderWatchlistPage() {
         `${totalFilteredItems} ${filterLabel} saved.`;
 
     // 3. Pass the small chunk to your existing render engine
-    await renderWatchlist(paginatedItems, currentWatchlistFilter);
+    await renderWatchlist(paginatedItems, isCurrent);
+
+    if (!isCurrent()) return;
 
     // 4. Update the UI Pagination Buttons
     const paginationContainer = document.getElementById('watchlist-pagination');
@@ -276,4 +361,7 @@ document.querySelectorAll('[data-watchlist-filter]').forEach((button) => {
     button.addEventListener('click', () => window.filterWatchlist(button.dataset.watchlistFilter));
 });
 
-initWatchlist();
+initWatchlist().catch((err) => {
+    console.error("Watchlist init error:", err);
+    pageLoader.showMessage("Unable to load your watchlist. Refresh the page to try again.");
+});

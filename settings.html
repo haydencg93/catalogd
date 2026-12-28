@@ -13,7 +13,9 @@
 <body>
     <app-header></app-header>
 
-    <main class="settings-container">
+    <app-loader id="settings-page-loader" class="index-feed-loading page-loader">Loading your account settings...</app-loader>
+
+    <main id="settings-content" class="settings-container" hidden aria-busy="true">
         <h1>Account Settings</h1>
 
         <section class="settings-card">

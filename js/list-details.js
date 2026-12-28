@@ -1,6 +1,8 @@
 // Import necessary modules and functions
 import { loadConfig } from './core/config.js';
 import { getSupabaseClient } from './core/supabase.js';
+import './components/AppLoader.js';
+import { waitForImages } from './core/utils.js';
 import {
     normalizeOpenLibraryId,
     getAnimeClassification,
@@ -27,11 +29,13 @@ let customImgsMap = new Map();
 // Get parameters
 const params = new URLSearchParams(window.location.search);
 const listId = params.get('id');
+const listDetailsLoader = document.getElementById('list-details-page-loader');
+const listDetailsContent = document.getElementById('list-details-content');
 
 // ----------------------------------------
 // Initialization
 // ----------------------------------------
-async function initListDetails() {
+async function loadListDetails() {
     // 1. Initialize Supabase and Config
     const config = await loadConfig();
     supabaseClient = await getSupabaseClient();
@@ -336,7 +340,7 @@ async function fetchListItems() {
     if (error) return console.error("Error fetching items:", error);
 
     currentItems = items || [];
-    renderList();
+    await renderList();
 }
 
 async function renderList() {
@@ -371,7 +375,7 @@ async function createListCard(item, index, listType) {
         details.poster = customArt.custom_poster;
     }
 
-    const badgeItem = { media_type: item.media_type, is_anime: details.is_anime };
+    const badgeItem = { media_type: item.media_type, is_anime: details.is_anime ?? item.is_anime };
     const badgeType = getMediaBadgeLabel(badgeItem);
     let badgeHtml = ['movie', 'tv', 'book', 'album', 'youtube'].includes(item.media_type)
         ? `<span class="${getMediaBadgeClass(badgeItem)}">${badgeType}</span>`
@@ -757,11 +761,20 @@ async function fetchMediaDetails(item) {
             return {
                 title: item.media_title || res.title || res.name || 'Unknown Title',
                 poster: res.poster_path ? `https://image.tmdb.org/t/p/w500${res.poster_path}` : 'https://placehold.co/500x750/1b2228/9ab?text=No+Image',
-                is_anime: getAnimeClassification({ ...res, media_type: type })
+                is_anime: getAnimeClassification({
+                    ...res,
+                    media_type: type,
+                    is_anime: typeof item.is_anime === 'boolean' ? item.is_anime : undefined,
+                })
             };
         }
     } catch (e) {
-        return { title: 'Unknown', poster: 'https://placehold.co/500x750/1b2228/9ab?text=Error', e };
+        return {
+            title: 'Unknown',
+            poster: 'https://placehold.co/500x750/1b2228/9ab?text=Error',
+            is_anime: typeof item.is_anime === 'boolean' ? item.is_anime : null,
+            e,
+        };
     }
 }
 
@@ -885,5 +898,19 @@ window.removeItem = async (itemId, event) => {
     if (error) alert("Error removing item: " + error.message);
     else fetchListItems();
 };
+
+async function initListDetails() {
+    try {
+        await loadListDetails();
+        if (!listId) return;
+        await waitForImages(listDetailsContent);
+        listDetailsLoader.stop();
+        listDetailsContent.hidden = false;
+        listDetailsContent.setAttribute('aria-busy', 'false');
+    } catch (err) {
+        console.error('List details init error:', err);
+        listDetailsLoader.showMessage('Unable to load this list. Refresh the page to try again.');
+    }
+}
 
 initListDetails();

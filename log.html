@@ -12,8 +12,10 @@
 </head>
 <body>
     <app-header></app-header>
+
+    <app-loader id="log-page-loader" class="index-feed-loading page-loader">Preparing your log entry...</app-loader>
         
-    <main class="log-container">
+    <main id="log-content" class="log-container" hidden aria-busy="true">
         <nav class="nav-actions">
             <button id="back-to-details-btn" class="primary-btn">← Cancel & Go Back</button>
         </nav>

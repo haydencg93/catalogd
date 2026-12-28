@@ -1,7 +1,8 @@
 // Import necessary modules and functions
 import { loadConfig } from './core/config.js';
 import { getSupabaseClient } from './core/supabase.js';
-import { debounce } from './core/utils.js';
+import './components/AppLoader.js';
+import { debounce, waitForImages } from './core/utils.js';
 import {
     deduplicateResults,
     applyTextFilter,
@@ -51,6 +52,8 @@ const findBtn = document.getElementById('find-matches-btn');
 const loadMoreBtn = document.getElementById('load-more-btn');
 const resultsGrid = document.getElementById('results-grid');
 const loader = document.getElementById('adv-search-loader');
+const pageLoader = document.getElementById('adv-search-page-loader');
+const pageContent = document.getElementById('adv-search-content');
 const animeFormatSection = document.getElementById('anime-format-section');
 const animeFormatContainer = document.getElementById('anime-format-container');
 
@@ -123,8 +126,13 @@ async function initAdvSearch() {
                 if (group) togglePill(pill, group);
             }
         });
+        await waitForImages(pageContent);
+        pageLoader.stop();
+        pageContent.hidden = false;
+        pageContent.setAttribute('aria-busy', 'false');
     } catch (err) {
         console.error("Initialization Error:", err);
+        pageLoader.showMessage("Unable to load advanced search. Refresh the page to try again.");
     }
 }
 
@@ -374,7 +382,7 @@ async function executeSearch(isLoadMore = false) {
         currentPage++;
     }
     
-    loader.style.display = 'block';
+    loader.start("Finding matches...");
     loadMoreBtn.style.display = 'none';
 
     const textQuery = document.getElementById('text-search-input').value.toLowerCase().trim();
@@ -403,6 +411,7 @@ async function executeSearch(isLoadMore = false) {
     }
 
     try {
+        loader.start("Finding matches...");
         const requests = buildDiscoverUrls(
             activeTypes,
             textQuery,
@@ -425,20 +434,21 @@ async function executeSearch(isLoadMore = false) {
             resultsGrid.innerHTML = '<p class="meta" style="grid-column: 1/-1; text-align:center;">No matches found. Try widening your filters!</p>';
         } else if (finalResults.length > 0) {
             renderResults(finalResults);
+            await waitForImages(resultsGrid);
             if (finalResults.length >= (textQuery ? 5 : 10)) loadMoreBtn.style.display = 'inline-block';
         }
     } catch (err) {
         if (!isLoadMore) resultsGrid.innerHTML = '<p class="meta" style="grid-column: 1/-1; text-align:center;">Search failed.</p>';
         console.error("=== [DEBUG] SEARCH FAILED ===", err);
     } finally {
-        loader.style.display = 'none';
+        loader.stop();
         if (!isLoadMore) document.getElementById('results-grid').scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
 }
 
 async function executeCharacterSearch(characterQuery, textQuery, filters) {
     resultsGrid.innerHTML = '';
-    loader.style.display = 'block';
+    loader.start("Finding matches...");
     loadMoreBtn.style.display = 'none';
 
     try {
@@ -523,7 +533,7 @@ async function executeCharacterSearch(characterQuery, textQuery, filters) {
             return true;
         }
 
-        renderQdrantResults(matches);
+        await renderQdrantResults(matches);
         return true;
 
     } catch (err) {
@@ -531,7 +541,7 @@ async function executeCharacterSearch(characterQuery, textQuery, filters) {
         resultsGrid.innerHTML = '<p class="meta" style="grid-column: 1/-1; text-align:center;">Failed to fetch character data.</p>';
         return false;
     } finally {
-        loader.style.display = 'none';
+        loader.stop();
         document.getElementById('results-grid').scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
 }
@@ -611,7 +621,8 @@ function renderResults(items) {
     });
 }
 
-function renderQdrantResults(items) {
+async function renderQdrantResults(items) {
+    const posterPromises = [];
     items.forEach(item => {
         const card = document.createElement('div');
         card.className = 'media-card';
@@ -641,8 +652,11 @@ function renderQdrantResults(items) {
         resultsGrid.appendChild(card);
 
         // Tell the background script to go find the actual image!
-        fetchDynamicPoster(item, imgId);
+        posterPromises.push(fetchDynamicPoster(item, imgId));
     });
+
+    await Promise.all(posterPromises);
+    await waitForImages(resultsGrid);
 }
 
 function updateSelectedKeywordsUI() {

@@ -1,6 +1,7 @@
 // Import necessary modules and functions
 import { loadConfig } from './core/config.js';
 import { getSupabaseClient } from './core/supabase.js';
+import './components/AppLoader.js';
 import {
     extractYear,
     formatPlays,
@@ -11,7 +12,8 @@ import {
     classifyTMDBItems,
     getMediaBadgeClass,
     getMediaBadgeLabel
-} from './core/media.js'
+} from './core/media.js';
+import { waitForImages } from './core/utils.js';
 
 // Load configuration and initialize Supabase client
 let PROXY_URL = '';
@@ -31,7 +33,7 @@ const mediaTitle = params.get('mediaTitle');
 // ----------------------------------------
 // Initizalization
 // ----------------------------------------
-async function initCastPage() {
+async function loadCastPage() {
     try {
         const config = await loadConfig();
         
@@ -54,6 +56,7 @@ async function initCastPage() {
 
     } catch (err) {
         console.error("Error initializing cast page:", err);
+        throw err;
     }
 }
 
@@ -135,13 +138,13 @@ async function initCharacterPage(wikiId, mId, mType) {
 
     // 3. Setup Universal UI
     await setupPersonImage(wikiId, 'character', imageUrl, name);
-    setupFollowBtn(wikiId, name, 'character', imageUrl, mId, mType, mediaTitle);
+    await setupFollowBtn(wikiId, name, 'character', imageUrl, mId, mType, mediaTitle);
 }
 
 // AUTHOR PAGE LOGIC
 async function initAuthorPage(id) {
     const author = await fetch(`https://openlibrary.org/authors/${id}.json`).then(r => r.json());
-    document.getElementById('person-name').textContent = author.name;
+
     
     let bioText = "No biography available.";
     if (author.bio) {
@@ -158,7 +161,7 @@ async function initAuthorPage(id) {
         : `https://ui-avatars.com/api/?name=${encodeURIComponent(author.name)}&background=1b2228&color=9ab&size=300`;
     
     await setupPersonImage(id, 'author', defaultImg, author.name);
-    setupFollowBtn(id, author.name, 'author', defaultImg, null, null);
+    await setupFollowBtn(id, author.name, 'author', defaultImg, null, null);
 
     const worksData = await fetch(`https://openlibrary.org/authors/${id}/works.json?limit=1000`).then(r => r.json());
     let rawWorks = worksData.entries || [];
@@ -231,12 +234,14 @@ async function initAuthorPage(id) {
         `;
         list.appendChild(row);
     });
+
+    document.getElementById('person-name').textContent = author.name;
 }
 
 // PERSON PAGE LOGIC
 async function initPersonPage(id) {
     const person = await fetch(`${PROXY_URL}/api/tmdb/person/${id}`).then(r => r.json());
-    document.getElementById('person-name').textContent = person.name;
+
     document.getElementById('person-biography').textContent = person.biography || "No biography available.";
     
     // Setup Image & Follow Button
@@ -247,7 +252,7 @@ async function initPersonPage(id) {
     const category = person.known_for_department === 'Acting' ? 'actor' : 'crew';
 
     await setupPersonImage(id, category, defaultImg, person.name);
-    setupFollowBtn(id, person.name, category, defaultImg, null, null);
+    await setupFollowBtn(id, person.name, category, defaultImg, null, null);
 
     const credits = await fetch(`${PROXY_URL}/api/tmdb/person/${id}/combined_credits`).then(r => r.json());
     
@@ -316,6 +321,8 @@ async function initPersonPage(id) {
             </div>
         `;
     }).join('');
+
+    document.getElementById('person-name').textContent = person.name;
 }
 
 // Shared badge for person credits. The helper returns Movie/TV or Anime
@@ -336,7 +343,7 @@ async function initArtistPage(name) {
         const albumsRes = await fetch(`${PROXY_URL}/api/music?method=getPopularArtistAlbums&artist=${encodeURIComponent(name)}&artistId=${encodeURIComponent(artist.mbid)}&limit=50`).then(r => r.json());
         const albums = albumsRes.albums || [];
 
-        document.getElementById('person-name').textContent = artist.name;
+
         
         let rawSummary = artist.bio?.summary || "No biography available.";
         document.getElementById('person-biography').textContent = rawSummary.split('<a href')[0].trim();
@@ -351,7 +358,7 @@ async function initArtistPage(name) {
         }
         
         await setupPersonImage(encodeURIComponent(artist.name), 'artist', defaultImg, artist.name);
-        setupFollowBtn(encodeURIComponent(artist.name), artist.name, 'artist', defaultImg, null, null);
+        await setupFollowBtn(encodeURIComponent(artist.name), artist.name, 'artist', defaultImg, null, null);
 
         const albumPlaceholder = `data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI0MCIgaGVpZ2h0PSI2MCIgdmlld0JveD0iMCAwIDQwIDYwIj48cmVjdCB3aWR0aD0iNDAiIGhlaWdodD0iNjAiIGZpbGw9IiMxYjIyMjgiLz48Y2lyY2xlIGN4PSIyMCIgY3k9IjMwIiByPSIxMiIgc3Ryb2tlPSIjOWFiIiBzdHJva2Utd2lkdGg9IjIiIGZpbGw9Im5vbmUiLz48Y2lyY2xlIGN4PSIyMCIgY3k9IjMwIiByPSI0IiBmaWxsPSIjOWFiIi8+PC9zdmc+`;
         const knownFor = albums.slice(0, 4);
@@ -410,6 +417,8 @@ async function initArtistPage(name) {
             list.appendChild(row);
         });
 
+        document.getElementById('person-name').textContent = artist.name;
+
     } catch (err) {
         console.error("Error loading MusicBrainz artist:", err);
         document.getElementById('person-name').textContent = "Artist Not Found";
@@ -436,7 +445,7 @@ async function setupPersonImage(id, category, defaultUrl, name) {
     }
 
     document.getElementById('person-image-container').innerHTML = `<img src="${finalUrl}" alt="${name}" class="person-img" id="current-person-img">`;
-    setupCustomArt(id, category);
+    await setupCustomArt(id, category);
 }
 
 async function setupFollowBtn(charId, charName, category, imageUrl, mediaId, mediaType, mediaTitle) {
@@ -507,7 +516,7 @@ async function setupFollowBtn(charId, charName, category, imageUrl, mediaId, med
         btn.disabled = false;
     };
 
-    setupTierListManager(charId, charName, category, imageUrl, mediaTitle);
+    await setupTierListManager(charId, charName, category, imageUrl, mediaTitle);
 }
 
 async function setupTierListManager(personId, personName, category, imageUrl, mediaTitle) {
@@ -701,5 +710,21 @@ document.addEventListener('error', (event) => {
         delete image.dataset.fallback;
     }
 }, true);
+
+const castLoader = document.getElementById('cast-page-loader');
+const castContent = document.getElementById('cast-content');
+
+async function initCastPage() {
+    try {
+        await loadCastPage();
+        await waitForImages(castContent);
+        castLoader.stop();
+        castContent.hidden = false;
+        castContent.setAttribute('aria-busy', 'false');
+    } catch (err) {
+        console.error('Cast page init error:', err);
+        castLoader.showMessage('Unable to load this cast page. Refresh the page to try again.');
+    }
+}
 
 initCastPage();
