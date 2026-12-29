@@ -1,61 +1,107 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Catalogd | My Lists</title>
-    <script src="js/core/theme-init.js"></script>
-    <link rel="stylesheet" href="css/index.css">
-    <link rel="stylesheet" href="css/profile.css">
-    <link rel="stylesheet" href="css/lists.css">
-    <link rel="icon" type="image/x-icon" href="assets/catalogdFavicon.png" />
-    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@800&display=swap" rel="stylesheet">
-</head>
-<body>
-    <app-header></app-header>
+    <head>
+        <meta charset="UTF-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+        <title>Catalogd | My Lists</title>
+        <script src="js/core/theme-init.js"></script>
+        <link rel="stylesheet" href="css/index.css" />
+        <link rel="stylesheet" href="css/profile.css" />
+        <link rel="stylesheet" href="css/lists.css" />
+        <link rel="icon" type="image/x-icon" href="assets/catalogdFavicon.png" />
+        <link
+            href="https://fonts.googleapis.com/css2?family=Outfit:wght@800&display=swap"
+            rel="stylesheet"
+        />
+    </head>
+    <body class="lists-page">
+        <app-header></app-header>
 
-    <app-loader id="lists-page-loader" class="index-feed-loading page-loader">Gathering your lists...</app-loader>
+        <app-loader id="lists-page-loader" class="index-feed-loading page-loader">
+            Gathering your lists...
+        </app-loader>
 
-    <main id="lists-content" class="profile-container" hidden aria-busy="true">
-        <h1>My Lists</h1>
-        
-        <section class="create-list-section">
-            <h3>Create New List</h3>
-            <div class="input-group" style="align-items: center; gap: 15px;">
-                <input type="text" id="list-name-input" placeholder="List Name (e.g., Best Sci-Fi 2024)">
-                
-                <div class="tiered-toggle-wrapper" style="display: flex; align-items: center; gap: 8px;">
-                    <input type="checkbox" id="create-tiered-toggle" style="width: 18px; height: 18px; accent-color: var(--accent); margin: 0; cursor: pointer;">
-                    <label for="create-tiered-toggle" style="color: white; font-size: 0.9rem; font-weight: bold; cursor: pointer; white-space: nowrap;">Tiered List</label>
+        <main id="lists-content" class="profile-container lists-container" hidden aria-busy="true">
+            <h1>My Lists</h1>
+
+            <section class="create-list-section" aria-labelledby="create-list-heading">
+                <h3 id="create-list-heading">Create New List</h3>
+                <div class="input-group">
+                    <label class="sr-only" for="list-name-input">List name</label>
+                    <input
+                        type="text"
+                        id="list-name-input"
+                        placeholder="List Name (e.g., Best Sci-Fi 2024)"
+                        autocomplete="off"
+                    />
+
+                    <label class="tiered-toggle-wrapper" for="create-tiered-toggle">
+                        <input type="checkbox" id="create-tiered-toggle" />
+                        <span class="tiered-toggle-text">Tiered List</span>
+                    </label>
+
+                    <button type="button" id="create-list-btn" class="primary-btn">
+                        Create List
+                    </button>
+                </div>
+            </section>
+
+            <!-- Centered Filter Tabs & Reorder Controls -->
+            <div class="lists-controls">
+                <div
+                    class="filter-nav"
+                    id="lists-filter-nav"
+                    role="group"
+                    aria-label="List categories"
+                >
+                    <button
+                        type="button"
+                        class="filter-btn active"
+                        data-list-filter="owned"
+                        aria-pressed="true"
+                    >
+                        Owned
+                    </button>
+                    <button
+                        type="button"
+                        class="filter-btn"
+                        data-list-filter="shared"
+                        aria-pressed="false"
+                    >
+                        Shared with Me
+                    </button>
+                    <button
+                        type="button"
+                        class="filter-btn"
+                        data-list-filter="tier"
+                        aria-pressed="false"
+                    >
+                        Tier Lists
+                    </button>
                 </div>
 
-                <button id="create-list-btn" class="primary-btn" style="width: auto; white-space: nowrap;">Create List</button>
-            </div>
-        </section>
-
-        <!-- Centered Filter Tabs & Reorder Controls -->
-        <div style="display: flex; flex-direction: column; align-items: center; margin-bottom: 20px;">
-            <div class="filter-nav" id="lists-filter-nav" style="justify-content: center; flex-wrap: wrap;">
-                <button class="filter-btn active" data-list-filter="owned">Owned</button>
-                <button class="filter-btn" data-list-filter="shared">Shared with Me</button>
-                <button class="filter-btn" data-list-filter="tier">Tier Lists</button>
+                <div class="lists-reorder-actions">
+                    <button type="button" id="manage-lists-btn" class="secondary-btn">
+                        Reorder Lists
+                    </button>
+                    <button type="button" id="save-lists-order-btn" class="primary-btn">
+                        Save Order
+                    </button>
+                </div>
             </div>
 
-            <div style="margin-top: 15px; display: flex; gap: 10px;">
-                <button id="manage-lists-btn" class="secondary-btn" style="display:none; width:auto; padding: 8px 16px;">Reorder Lists</button>
-                <button id="save-lists-order-btn" class="primary-btn" style="display:none; width:auto; padding: 8px 16px;">Save Order</button>
+            <app-loader id="lists-section-loader" class="section-loader" hidden>
+                Gathering your lists...
+            </app-loader>
+
+            <div id="lists-container" class="list-grid">
+                <p class="meta lists-message">Loading your lists...</p>
             </div>
-        </div>
+        </main>
 
-        <app-loader id="lists-section-loader" class="section-loader" hidden>Gathering your lists...</app-loader>
-
-        <div id="lists-container" class="list-grid">
-            <p class="meta">Loading your lists...</p>
-        </div>
-    </main>
-    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-    <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.0/Sortable.min.js"></script>
-    <script type="module" src="js/lists.js"></script>
-    <script type="module" src="js/components/AppHeader.js"></script>
-</body>
+        <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+        <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.0/Sortable.min.js"></script>
+        <script type="module" src="js/lists.js"></script>
+        <script type="module" src="js/components/AppHeader.js"></script>
+    </body>
 </html>

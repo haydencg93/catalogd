@@ -1,252 +1,447 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Catalogd | My Profile</title>
-    <script src="js/core/theme-init.js"></script>
-    <link rel="stylesheet" href="css/index.css">
-    <link rel="stylesheet" href="css/profile.css">
-    <link rel="icon" type="image/x-icon" href="assets/catalogdFavicon.png" />
-    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@800&display=swap" rel="stylesheet">
-</head>
-<body>
-    <app-header></app-header>
+    <head>
+        <meta charset="UTF-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+        <title>Catalogd | My Profile</title>
+        <script src="js/core/theme-init.js"></script>
+        <link rel="stylesheet" href="css/index.css" />
+        <link rel="stylesheet" href="css/profile.css" />
+        <link rel="icon" type="image/x-icon" href="assets/catalogdFavicon.png" />
+        <link
+            href="https://fonts.googleapis.com/css2?family=Outfit:wght@800&display=swap"
+            rel="stylesheet"
+        />
+    </head>
+    <body class="profile-page">
+        <app-header></app-header>
 
-    <app-loader id="profile-page-loader" class="index-feed-loading page-loader">Building this profile...</app-loader>
-    <main id="profile-content" class="profile-container" hidden aria-busy="true">
-        <div id="profile-banner" class="profile-banner"></div>
-        <div class="profile-header">
-            <div id="user-avatar" class="avatar-placeholder">?</div>
-            
-            <div class="profile-header-main">
-                <div class="profile-info">
-                    <h1 id="user-display-name" style="margin:0;">Loading...</h1>
-                    <div id="user-username" style="color: #9ab; font-size: 1.1rem; margin-top: 4px;">@username</div>
-                    <p class="meta" style="margin-top: 10px;">Member since <span id="member-since">...</span></p>
-                </div>
-                
-                <div class="profile-social-stats">
-                    <div class="mini-stat-card" id="followers-stat-btn">
-                        <span id="followers-count" class="mini-stat-value">0</span>
-                        <span class="mini-stat-label">Followers</span>
+        <app-loader id="profile-page-loader" class="index-feed-loading page-loader">
+            Building this profile...
+        </app-loader>
+
+        <main id="profile-content" class="profile-container" hidden aria-busy="true">
+            <div id="profile-banner" class="profile-banner"></div>
+            <div class="profile-header">
+                <div id="user-avatar" class="avatar-placeholder">?</div>
+
+                <div class="profile-header-main">
+                    <div class="profile-info">
+                        <h1 id="user-display-name">Loading...</h1>
+                        <div id="user-username">@username</div>
+                        <p class="meta">Member since <span id="member-since">...</span></p>
                     </div>
-                    <div class="mini-stat-card" id="following-stat-btn">
-                        <span id="following-count" class="mini-stat-value">0</span>
-                        <span class="mini-stat-label">Following</span>
-                    </div>
-                </div>
-            </div>
-        </div>
 
-        <div class="user-bio-container" style="margin-bottom: 30px;">
-            <p id="display-bio" style="font-size: 1.1rem; line-height: 1.6; color: #ccd6e0; margin-bottom: 10px;"></p>
-            <a id="display-website" href="#" target="_blank" style="color: var(--accent); text-decoration: none; font-size: 0.9rem; margin-bottom: 10px; display: inline-block;"></a>
-            
-            <div id="social-icons-container" style="display: flex; gap: 12px; margin-top: 5px;"></div>
-        </div>
-        <div class="profile-tabs">
-            <button class="tab-btn active" data-profile-tab="home">Home</button>
-            <button class="tab-btn" data-profile-tab="library">Library</button>
-            <button class="tab-btn" data-profile-tab="people">People</button>
-            <button class="tab-btn" data-profile-tab="fandoms">Fandoms</button>
-            <button class="tab-btn" data-profile-tab="on-hold">On Hold / Dropped</button>
-            <button id="tags-tab-btn" class="tab-btn" data-profile-tab="tags" style="display: none;">Tags</button>
-        </div>
-
-        <app-loader id="profile-section-loader" class="section-loader" hidden>Opening your profile section...</app-loader>
-
-        <div id="tab-library" class="tab-content">
-            <div class="section-header" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
-                <h2 style="margin: 0;">Library</h2>
-                <div class="filter-nav" style="margin: 0;">
-                    <button class="filter-btn active" data-library-filter="all">All</button>
-                    <button class="filter-btn" data-library-filter="movie">Movies</button>
-                    <button class="filter-btn" data-library-filter="tv">TV</button>
-                    <button class="filter-btn" data-library-filter="anime">Anime</button>
-                    <button class="filter-btn" data-library-filter="book">Books</button>
-                    <button class="filter-btn" data-library-filter="album">Music</button>
-                    <button class="filter-btn" data-library-filter="youtube">YouTube</button>
-                </div>
-            </div>
-            <app-loader id="library-section-loader" class="section-loader" hidden>Gathering your library...</app-loader>
-            <div class="grid" id="library-grid"></div>
-            
-            <div id="library-pagination" style="display: flex; justify-content: center; align-items: center; gap: 15px; margin-top: 40px; margin-bottom: 20px;"></div>
-        </div>
-
-        <div id="tab-people" class="tab-content">
-            <div class="section-header" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; flex-wrap: wrap; gap: 12px;">
-                <h2 style="margin: 0;">Tracked People</h2>
-                <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap;">
-                    <div class="filter-nav" style="margin: 0;">
-                        <button class="filter-btn active" data-people-filter="character">Characters</button>
-                        <button class="filter-btn" data-people-filter="actor">Actors</button>
-                        <button class="filter-btn" data-people-filter="crew">Crew</button>
-                        <button class="filter-btn" data-people-filter="author">Authors</button>
-                        <button class="filter-btn" data-people-filter="artist">Artists</button>
-                    </div>
-                </div>
-            </div>
-            <p class="meta" id="people-rank-instructions" style="display: none; margin-top: -15px; margin-bottom: 20px;">Click "Reorder" to drag and drop your favorites into a new order.</p>
-            <button id="manage-people-order-btn" class="secondary-btn" style="display:none; width:auto; padding: 8px 16px;">Reorder</button>
-                    <button id="save-people-order-btn" class="primary-btn" style="display:none; width:auto; padding: 8px 16px;">Save Order</button>
-            <app-loader id="people-section-loader" class="section-loader" hidden>Gathering tracked people...</app-loader>
-            <div class="grid" id="people-grid"></div>
-        </div>
-
-        <div id="tab-fandoms" class="tab-content">
-            <div class="section-header" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; flex-wrap: wrap; gap: 12px;">
-                <h2 style="margin: 0;">Followed Fandoms</h2>
-                <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap;">
-                    <div class="filter-nav" style="margin: 0;">
-                        <button class="filter-btn active" data-fandom-filter="collection">Collections</button>
-                        <button class="filter-btn" data-fandom-filter="movie">Movies</button>
-                        <button class="filter-btn" data-fandom-filter="tv">TV</button>
-                        <button class="filter-btn" data-fandom-filter="anime">Anime</button>
-                    </div>
-                </div>
-            </div>
-            <p class="meta" id="fandoms-rank-instructions" style="display: none; margin-top: -15px; margin-bottom: 20px;">Click "Reorder" to drag and drop your fandoms into a new order.</p>
-            <button id="manage-fandoms-order-btn" class="secondary-btn" style="display:none; width:auto; padding: 8px 16px;">Reorder</button>
-                    <button id="save-fandoms-order-btn" class="primary-btn" style="display:none; width:auto; padding: 8px 16px;">Save Order</button>
-            <app-loader id="fandoms-section-loader" class="section-loader" hidden>Gathering followed fandoms...</app-loader>
-            <div class="grid" id="fandoms-grid"></div>
-        </div>
-
-        <div id="tab-on-hold" class="tab-content">
-            <div class="section-header">
-                <h2>Paused & Dropped</h2>
-            </div>
-            <div class="grid" id="on-hold-grid"></div>
-        </div>
-
-        <div id="tab-home" class="tab-content active">
-            <app-loader id="home-section-loader" class="section-loader" hidden>Gathering your favorites...</app-loader>
-
-            <!-- Re-Watch Section -->
-            <div id="revisit-section" class="stat-card" style="display: flex; padding: 12px 15px; margin-bottom: 20px; align-items: center; gap: 15px; text-align: left; overflow: hidden; max-height: 110px;">
-                <!-- 1/4 Left Side: Header -->
-                <div style="flex: 0 0 25%; min-width: 140px; border-right: 1px solid var(--glass-border); padding-right: 15px; height: 100%; display: flex; align-items: center;">
-                    <h3 id="revisit-heading" style="margin: 0; font-size: 0.95rem; color: var(--text); line-height: 1.2;">Your Next<br><span style="color: var(--accent); font-size: 1.15rem;">Re-Watch</span></h3>
-                </div>
-
-                <!-- 3/4 Right Side: Filters & Covers -->
-                <div style="flex: 1; display: flex; flex-direction: column; overflow: hidden; height: 100%; justify-content: center;">
-                    <div class="filter-nav" style="margin-bottom: 6px; gap: 5px;">
-                        <button class="filter-btn active" style="padding: 2px 8px; font-size: 0.7rem;" data-revisit-filter="movie">Movies</button>
-                        <button class="filter-btn" style="padding: 2px 8px; font-size: 0.7rem;" data-revisit-filter="tv">TV</button>
-                        <button class="filter-btn"
-                            style="padding: 2px 8px; font-size: 0.7rem;"
-                            data-revisit-filter="anime">Anime</button>
-                        <button class="filter-btn" style="padding: 2px 8px; font-size: 0.7rem;" data-revisit-filter="book">Books</button>
-                        <button class="filter-btn" style="padding: 2px 8px; font-size: 0.7rem;" data-revisit-filter="album">Music</button>
-                    </div>
-                    
-                    <div id="revisit-covers" style="display: flex; gap: 12px; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; align-items: flex-end;">
-                        <!-- Covers injected via JS -->
+                    <div class="profile-social-stats">
+                        <button type="button" class="mini-stat-card" id="followers-stat-btn">
+                            <span id="followers-count" class="mini-stat-value">0</span>
+                            <span class="mini-stat-label">Followers</span>
+                        </button>
+                        <button type="button" class="mini-stat-card" id="following-stat-btn">
+                            <span id="following-count" class="mini-stat-value">0</span>
+                            <span class="mini-stat-label">Following</span>
+                        </button>
                     </div>
                 </div>
             </div>
 
-            <!-- Diary, Lists, Watchlist, Stats -->
-            <div class="stats-bar" style="margin-bottom: 50px;">
-                <div id="profile-diary-card" class="stat-card" style="cursor: pointer; border-color: var(--accent);">
-                    <span id="stat-count" class="stat-value">0</span>
-                    <span class="stat-label">Diary →</span>
-                </div>
-                <div id="profile-lists-card" class="stat-card" style="cursor: pointer; border-color: var(--accent);">
-                    <span id="lists-count" class="stat-value">0</span>
-                    <span class="stat-label">Lists →</span>
-                </div>
-                <div id="profile-watchlist-card" class="stat-card" style="cursor: pointer; border-color: var(--accent);">
-                    <span id="watchlist-count" class="stat-value">0</span>
-                    <span class="stat-label">Watchlist →</span>
-                </div>
-                <div id="stats-nav-btn" class="stat-card" style="display: none; cursor: pointer; border-color: var(--accent);">
-                    <span class="stat-value">📊</span>
-                    <span class="stat-label">Stats →</span>
-                </div>
+            <div class="user-bio-container">
+                <p id="display-bio"></p>
+                <a id="display-website" href="#" target="_blank" rel="noopener noreferrer"></a>
+
+                <div id="social-icons-container"></div>
+            </div>
+            <div class="profile-tabs" role="group" aria-label="Profile sections">
+                <button type="button" class="tab-btn active" data-profile-tab="home">Home</button>
+                <button type="button" class="tab-btn" data-profile-tab="library">Library</button>
+                <button type="button" class="tab-btn" data-profile-tab="people">People</button>
+                <button type="button" class="tab-btn" data-profile-tab="fandoms">Fandoms</button>
+                <button type="button" class="tab-btn" data-profile-tab="on-hold">
+                    On Hold / Dropped
+                </button>
+                <button
+                    type="button"
+                    id="tags-tab-btn"
+                    class="tab-btn"
+                    data-profile-tab="tags"
+                    style="display: none"
+                >
+                    Tags
+                </button>
             </div>
 
-                <section id="favorites-section" style="margin-bottom: 50px;">
-                    <div class="section-header" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
-                        <h2 style="margin: 0;">Favorites</h2>
-                        <div class="filter-nav" style="margin: 0;">
-                            <button class="filter-btn active" data-favorites-filter="all">All</button>
-                            <button class="filter-btn" data-favorites-filter="movie">Movies</button>
-                            <button class="filter-btn" data-favorites-filter="tv">TV</button>
-                            <button class="filter-btn" data-favorites-filter="anime">Anime</button>
-                            <button class="filter-btn" data-favorites-filter="book">Books</button>
-                            <button class="filter-btn" data-favorites-filter="album">Music</button>
-                            <button class="filter-btn" data-favorites-filter="youtube">YouTube</button>
+            <app-loader id="profile-section-loader" class="section-loader" hidden>
+                Opening your profile section...
+            </app-loader>
+
+            <div id="tab-library" class="tab-content">
+                <div class="section-header">
+                    <h2>Library</h2>
+                    <div class="filter-nav" role="group" aria-label="Filter library">
+                        <button type="button" class="filter-btn active" data-library-filter="all">
+                            All
+                        </button>
+                        <button type="button" class="filter-btn" data-library-filter="movie">
+                            Movies
+                        </button>
+                        <button type="button" class="filter-btn" data-library-filter="tv">
+                            TV
+                        </button>
+                        <button type="button" class="filter-btn" data-library-filter="anime">
+                            Anime
+                        </button>
+                        <button type="button" class="filter-btn" data-library-filter="book">
+                            Books
+                        </button>
+                        <button type="button" class="filter-btn" data-library-filter="album">
+                            Music
+                        </button>
+                        <button type="button" class="filter-btn" data-library-filter="youtube">
+                            YouTube
+                        </button>
+                    </div>
+                </div>
+                <app-loader id="library-section-loader" class="section-loader" hidden>
+                    Gathering your library...
+                </app-loader>
+                <div class="grid" id="library-grid"></div>
+
+                <div id="library-pagination"></div>
+            </div>
+
+            <div id="tab-people" class="tab-content">
+                <div class="section-header">
+                    <h2>Tracked People</h2>
+                    <div class="filter-controls">
+                        <div class="filter-nav" role="group" aria-label="Filter tracked people">
+                            <button
+                                type="button"
+                                class="filter-btn active"
+                                data-people-filter="character"
+                            >
+                                Characters
+                            </button>
+                            <button type="button" class="filter-btn" data-people-filter="actor">
+                                Actors
+                            </button>
+                            <button type="button" class="filter-btn" data-people-filter="crew">
+                                Crew
+                            </button>
+                            <button type="button" class="filter-btn" data-people-filter="author">
+                                Authors
+                            </button>
+                            <button type="button" class="filter-btn" data-people-filter="artist">
+                                Artists
+                            </button>
+                        </div>
+                    </div>
+                </div>
+                <p class="meta" id="people-rank-instructions" style="display: none">
+                    Click "Reorder" to drag and drop your favorites into a new order.
+                </p>
+                <button
+                    type="button"
+                    id="manage-people-order-btn"
+                    class="secondary-btn order-btn"
+                    style="display: none"
+                >
+                    Reorder
+                </button>
+                <button
+                    type="button"
+                    id="save-people-order-btn"
+                    class="primary-btn order-btn"
+                    style="display: none"
+                >
+                    Save Order
+                </button>
+                <app-loader id="people-section-loader" class="section-loader" hidden>
+                    Gathering tracked people...
+                </app-loader>
+                <div class="grid" id="people-grid"></div>
+            </div>
+
+            <div id="tab-fandoms" class="tab-content">
+                <div class="section-header">
+                    <h2>Followed Fandoms</h2>
+                    <div class="filter-controls">
+                        <div class="filter-nav" role="group" aria-label="Filter followed fandoms">
+                            <button
+                                type="button"
+                                class="filter-btn active"
+                                data-fandom-filter="collection"
+                            >
+                                Collections
+                            </button>
+                            <button type="button" class="filter-btn" data-fandom-filter="movie">
+                                Movies
+                            </button>
+                            <button type="button" class="filter-btn" data-fandom-filter="tv">
+                                TV
+                            </button>
+                            <button type="button" class="filter-btn" data-fandom-filter="anime">
+                                Anime
+                            </button>
+                        </div>
+                    </div>
+                </div>
+                <p class="meta" id="fandoms-rank-instructions" style="display: none">
+                    Click "Reorder" to drag and drop your fandoms into a new order.
+                </p>
+                <button
+                    type="button"
+                    id="manage-fandoms-order-btn"
+                    class="secondary-btn order-btn"
+                    style="display: none"
+                >
+                    Reorder
+                </button>
+                <button
+                    type="button"
+                    id="save-fandoms-order-btn"
+                    class="primary-btn order-btn"
+                    style="display: none"
+                >
+                    Save Order
+                </button>
+                <app-loader id="fandoms-section-loader" class="section-loader" hidden>
+                    Gathering followed fandoms...
+                </app-loader>
+                <div class="grid" id="fandoms-grid"></div>
+            </div>
+
+            <div id="tab-on-hold" class="tab-content">
+                <div class="section-header">
+                    <h2>Paused &amp; Dropped</h2>
+                </div>
+                <div class="grid" id="on-hold-grid"></div>
+            </div>
+
+            <div id="tab-home" class="tab-content active">
+                <app-loader id="home-section-loader" class="section-loader" hidden>
+                    Gathering your favorites...
+                </app-loader>
+
+                <!-- Re-Watch Section -->
+                <div id="revisit-section" class="revisit-card">
+                    <div class="revisit-header">
+                        <h3 id="revisit-heading">
+                            Your Next<br /><span class="revisit-action">Re-Watch</span>
+                        </h3>
+                    </div>
+
+                    <div class="revisit-body">
+                        <div
+                            class="filter-nav revisit-filters"
+                            role="group"
+                            aria-label="Choose revisit media type"
+                        >
+                            <button
+                                type="button"
+                                class="filter-btn active"
+                                data-revisit-filter="movie"
+                            >
+                                Movies
+                            </button>
+                            <button type="button" class="filter-btn" data-revisit-filter="tv">
+                                TV
+                            </button>
+                            <button type="button" class="filter-btn" data-revisit-filter="anime">
+                                Anime
+                            </button>
+                            <button type="button" class="filter-btn" data-revisit-filter="book">
+                                Books
+                            </button>
+                            <button type="button" class="filter-btn" data-revisit-filter="album">
+                                Music
+                            </button>
+                        </div>
+
+                        <div id="revisit-covers">
+                            <!-- Covers injected via JS -->
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Diary, Lists, Watchlist, Stats -->
+                <div class="stats-bar">
+                    <button type="button" id="profile-diary-card" class="stat-card stat-card-link">
+                        <span id="stat-count" class="stat-value">0</span>
+                        <span class="stat-label">Diary →</span>
+                    </button>
+                    <button type="button" id="profile-lists-card" class="stat-card stat-card-link">
+                        <span id="lists-count" class="stat-value">0</span>
+                        <span class="stat-label">Lists →</span>
+                    </button>
+                    <button
+                        type="button"
+                        id="profile-watchlist-card"
+                        class="stat-card stat-card-link"
+                    >
+                        <span id="watchlist-count" class="stat-value">0</span>
+                        <span class="stat-label">Watchlist →</span>
+                    </button>
+                    <button
+                        type="button"
+                        id="stats-nav-btn"
+                        class="stat-card stat-card-link"
+                        style="display: none"
+                    >
+                        <span class="stat-value" aria-hidden="true">📊</span>
+                        <span class="stat-label">Stats →</span>
+                    </button>
+                </div>
+
+                <section id="favorites-section" aria-labelledby="favorites-heading">
+                    <div class="section-header">
+                        <h2 id="favorites-heading">Favorites</h2>
+                        <div class="filter-nav" role="group" aria-label="Filter favorites">
+                            <button
+                                type="button"
+                                class="filter-btn active"
+                                data-favorites-filter="all"
+                            >
+                                All
+                            </button>
+                            <button type="button" class="filter-btn" data-favorites-filter="movie">
+                                Movies
+                            </button>
+                            <button type="button" class="filter-btn" data-favorites-filter="tv">
+                                TV
+                            </button>
+                            <button type="button" class="filter-btn" data-favorites-filter="anime">
+                                Anime
+                            </button>
+                            <button type="button" class="filter-btn" data-favorites-filter="book">
+                                Books
+                            </button>
+                            <button type="button" class="filter-btn" data-favorites-filter="album">
+                                Music
+                            </button>
+                            <button
+                                type="button"
+                                class="filter-btn"
+                                data-favorites-filter="youtube"
+                            >
+                                YouTube
+                            </button>
                         </div>
                     </div>
                     <div class="grid" id="favorites-grid"></div>
                 </section>
 
-                <section id="active-tracking-section" style="margin-bottom: 50px; display: none;">
+                <section
+                    id="active-tracking-section"
+                    aria-labelledby="active-tracking-heading"
+                    style="display: none"
+                >
                     <div class="section-header">
-                        <h2 style="margin: 0;">Currently Watching/Reading/Listening</h2> 
+                        <h2 id="active-tracking-heading">Currently Watching/Reading/Listening</h2>
                     </div>
                     <div class="grid" id="active-grid"></div>
                 </section>
 
-                <section id="recent-section">
-                    <div class="section-header" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
-                        <h2 style="margin: 0;">Recent Activity</h2>
-                        <div class="filter-nav" style="margin: 0;">
-                            <button class="filter-btn active" data-recent-filter="all">All</button>
-                            <button class="filter-btn" data-recent-filter="movie">Movies</button>
-                            <button class="filter-btn" data-recent-filter="tv">TV</button>
-                            <button class="filter-btn" data-recent-filter="anime">Anime</button>
-                            <button class="filter-btn" data-recent-filter="book">Books</button>
-                            <button class="filter-btn" data-recent-filter="album">Music</button>
-                            <button class="filter-btn" data-recent-filter="youtube">YouTube</button>
+                <section
+                    id="recent-section"
+                    class="profile-section"
+                    aria-labelledby="recent-heading"
+                >
+                    <div class="section-header">
+                        <h2 id="recent-heading">Recent Activity</h2>
+                        <div class="filter-nav" role="group" aria-label="Filter recent activity">
+                            <button
+                                type="button"
+                                class="filter-btn active"
+                                data-recent-filter="all"
+                            >
+                                All
+                            </button>
+                            <button type="button" class="filter-btn" data-recent-filter="movie">
+                                Movies
+                            </button>
+                            <button type="button" class="filter-btn" data-recent-filter="tv">
+                                TV
+                            </button>
+                            <button type="button" class="filter-btn" data-recent-filter="anime">
+                                Anime
+                            </button>
+                            <button type="button" class="filter-btn" data-recent-filter="book">
+                                Books
+                            </button>
+                            <button type="button" class="filter-btn" data-recent-filter="album">
+                                Music
+                            </button>
+                            <button type="button" class="filter-btn" data-recent-filter="youtube">
+                                YouTube
+                            </button>
                         </div>
                     </div>
                     <div class="grid" id="recent-grid"></div>
                 </section>
             </div>
 
-        <div id="tab-tags" class="tab-content">
-            <div class="section-header">
-                <h2>My Tags</h2>
-            </div>
-            <p class="meta" style="margin-top: -15px; margin-bottom: 25px;">Only you can see these tags.</p>
-            <div id="tags-grid" class="tags-cloud-container"></div>
-        </div>
-
-        <div id="social-modal" class="modal">
-            <div class="modal-content social-modal-content">
-                <div class="modal-header">
-                    <h2 id="social-modal-title">Users</h2>
-                    <button class="close-btn" id="close-social-modal">×</button>
+            <div id="tab-tags" class="tab-content">
+                <div class="section-header">
+                    <h2>My Tags</h2>
                 </div>
-                <div id="social-modal-body" class="social-list-container">
+                <p class="meta tags-privacy-note">Only you can see these tags.</p>
+                <div id="tags-grid" class="tags-cloud-container"></div>
+            </div>
+
+            <div id="social-modal" class="modal" aria-labelledby="social-modal-title">
+                <div
+                    class="modal-content social-modal-content"
+                    role="dialog"
+                    aria-modal="true"
+                    aria-labelledby="social-modal-title"
+                >
+                    <div class="modal-header">
+                        <h2 id="social-modal-title">Users</h2>
+                        <button
+                            type="button"
+                            class="close-btn"
+                            id="close-social-modal"
+                            aria-label="Close users list"
+                        >
+                            ×
+                        </button>
                     </div>
-            </div>
-        </div>
-
-        <div id="tag-details-modal" class="modal">
-            <div class="modal-content social-modal-content" style="max-width: 600px; width: 95%;">
-                <div class="modal-header">
-                    <h2 id="tag-details-modal-title">Tag: </h2>
-                    <button class="close-btn" id="close-tag-modal">×</button>
-                </div>
-                <div id="tag-details-modal-body" class="social-list-container">
+                    <div id="social-modal-body" class="social-list-container"></div>
                 </div>
             </div>
-        </div>
-    </main>
 
-    <div id="profile-settings-section" class="settings-section" hidden style="margin-top: 50px; border-top: 1px solid var(--glass-border); padding-top: 20px;">
-        <button data-navigation="settings.html" class="secondary-btn">Account Settings</button>
-    </div>
-    
-    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-    <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.0/Sortable.min.js"></script>
-    <script type="module" src="js/profile.js"></script>
-    <script type="module" src="js/components/AppHeader.js"></script>
-</body>
+            <div id="tag-details-modal" class="modal" aria-labelledby="tag-details-modal-title">
+                <div
+                    class="modal-content social-modal-content tag-modal-content"
+                    role="dialog"
+                    aria-modal="true"
+                    aria-labelledby="tag-details-modal-title"
+                >
+                    <div class="modal-header">
+                        <h2 id="tag-details-modal-title">Tag:</h2>
+                        <button
+                            type="button"
+                            class="close-btn"
+                            id="close-tag-modal"
+                            aria-label="Close tag details"
+                        >
+                            ×
+                        </button>
+                    </div>
+                    <div id="tag-details-modal-body" class="social-list-container"></div>
+                </div>
+            </div>
+        </main>
+
+        <div id="profile-settings-section" class="settings-section" hidden>
+            <button type="button" data-navigation="settings.html" class="secondary-btn">
+                Account Settings
+            </button>
+        </div>
+
+        <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+        <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.0/Sortable.min.js"></script>
+        <script type="module" src="js/profile.js"></script>
+        <script type="module" src="js/components/AppHeader.js"></script>
+    </body>
 </html>

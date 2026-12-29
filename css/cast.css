@@ -1,227 +1,511 @@
-/* Core Modal Background */
-.modal-overlay {
-    position: fixed; 
-    inset: 0; 
-    background: rgba(0,0,0,0.85);
-    display: none;
-    justify-content: center; 
-    align-items: center; 
-    z-index: 2000;
-    backdrop-filter: blur(5px);
+/* =========================================
+   CAST PAGE
+   Profile header, known-for cards, filmography, and dialogs.
+   Tokens live in css/index.css. Overrides are scoped to body.cast-page.
+   ========================================= */
+
+body.cast-page {
+    padding: var(--page-gutter);
 }
 
-/* The Box inside the modal */
-.auth-card { 
-    background: #1b2228; 
-    padding: 40px; 
-    border-radius: 16px; 
-    width: 320px; 
-    text-align: center; 
-    position: relative;
-    border: 1px solid #2c3440;
-    box-shadow: 0 20px 40px rgba(0,0,0,0.4);
+body.cast-page app-header {
+    margin: calc(var(--page-gutter) * -1) calc(var(--page-gutter) * -1) var(--space-md);
 }
 
-.close-btn {
-    position: absolute;
-    top: 15px;
-    right: 15px;
-    background: none;
-    border: none;
-    color: #9ab;
-    font-size: 1.8rem;
-    cursor: pointer;
-    transition: color 0.2s;
+body.cast-page app-header header {
+    padding: 12px max(var(--page-gutter), calc((100% - var(--page-max)) / 2));
 }
 
-.close-btn:hover {
-    color: #fff;
-}
-
-/* --- Layout Container --- */
 .cast-container {
-    max-width: 1100px;
-    margin: 60px auto;
-    padding: 0 20px;
+    width: 100%;
+    max-width: var(--page-max);
+    margin: 0 auto var(--space-lg);
+    padding: 0;
+    box-sizing: border-box;
 }
 
 /* --- Profile Header Section --- */
+
 #person-header {
     display: flex;
-    gap: 40px;
-    margin-bottom: 50px;
+    gap: var(--space-lg);
+    margin-bottom: var(--space-lg);
     align-items: flex-start;
 }
 
+#person-left-col {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    width: clamp(200px, 24vw, 280px);
+    flex-shrink: 0;
+}
+
+#person-image-container {
+    width: 100%;
+}
+
 .person-img {
-    width: 280px;
-    border-radius: 12px;
-    box-shadow: 0 15px 35px rgba(0,0,0,0.5);
-    border: 1px solid var(--glass-border);
+    display: block;
+    width: 100%;
+    height: auto;
+    box-sizing: border-box;
+    border-radius: var(--radius-lg);
+    border: 1px solid var(--glass-1-border);
+    background: var(--media-fallback);
+    box-shadow: var(--shadow-2);
+    object-fit: cover;
+}
+
+#person-left-col .primary-btn,
+#person-left-col .secondary-btn {
+    width: 100%;
+    min-height: 44px;
+    padding-inline: var(--space-sm);
+}
+
+#edit-art-btn,
+#follow-person-btn,
+#add-to-tier-list-btn {
+    display: none;
 }
 
 #person-bio-area {
     flex: 1;
+    min-width: 0;
 }
 
 #person-name {
-    font-size: 3.5rem;
-    margin: 0 0 20px 0;
-    color: #fff;
+    margin: 0 0 var(--space-sm);
+    color: var(--text);
+    font-size: var(--text-3xl);
+    font-weight: 800;
+    line-height: 1.1;
+    letter-spacing: var(--tracking-tight);
+    overflow-wrap: anywhere;
+}
+
+body.cast-page .meta {
+    margin: 0 0 var(--space-sm);
+    font-size: var(--text-base);
+    color: var(--text-muted);
 }
 
 #person-biography {
+    margin: 0 0 var(--space-md);
+    color: var(--text-soft);
+    font-size: var(--text-lg);
     line-height: 1.6;
-    color: #9ab;
-    font-size: 1.1rem;
-    margin-bottom: 30px;
+    overflow-wrap: anywhere;
 }
 
-/* --- Known For Section (Index-Style Cards) --- */
+#person-biography:empty {
+    display: none;
+}
+
+/* --- Known For Section --- */
+
 .known-for-section {
-    margin-top: 40px;
-    padding-top: 25px;
-    border-top: 1px solid rgba(255, 255, 255, 0.1);
+    width: 100%;
+    min-width: 0;
+    margin-top: var(--space-lg);
+    padding-top: var(--space-md);
+    border-top: 1px solid var(--border-soft);
 }
 
 .known-for-section h3 {
-    margin-bottom: 20px;
-    color: #fff;
+    margin: 0 0 var(--space-sm);
+    color: var(--text);
 }
 
 .known-for-grid {
     display: grid;
-    grid-template-columns: repeat(4, 1fr);
-    gap: 20px;
+    grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+    gap: var(--space-sm);
 }
 
-/* Replicating Index.html Card Style */
-.known-for-grid .media-card {
-    background: #1b2228; /* Matches your index card background */
-    border-radius: 12px;
-    overflow: hidden;
-    cursor: pointer;
-    transition: transform 0.3s ease, opacity 0.3s ease, box-shadow 0.3s ease;
-    border: 1px solid rgba(255, 255, 255, 0.05);
+body.cast-page .known-for-grid .media-card {
+    transition:
+        transform var(--dur-hover) var(--ease-out),
+        border-color var(--dur-hover) var(--ease-out),
+        box-shadow var(--dur-hover) var(--ease-out);
 }
 
-.known-for-grid .media-card img {
-    width: 100%;
-    aspect-ratio: 2/3;
-    object-fit: cover;
+@media (hover: hover) {
+    body.cast-page .known-for-grid .media-card:hover {
+        transform: translateY(-2px);
+        border-color: var(--text-accent);
+        box-shadow: 0 10px 24px var(--accent-glow);
+    }
+}
+
+body.cast-page .known-for-grid .media-card img {
     display: block;
+    width: 100%;
+    aspect-ratio: 2 / 3;
+    object-fit: cover;
+    background: var(--media-fallback);
 }
 
-.known-for-grid .media-info {
+body.cast-page .known-for-grid .media-info {
     padding: 12px;
+    min-width: 0;
 }
 
-/* Interactive Focus Effect */
-.known-for-grid:hover .media-card {
-    opacity: 0.5;
-    transform: scale(0.98);
+body.cast-page .known-for-grid .media-info .title {
+    margin-bottom: 5px;
+    color: var(--text);
+    font-size: var(--text-sm);
+    font-weight: 700;
+    line-height: 1.3;
+    overflow-wrap: anywhere;
 }
 
-.known-for-grid .media-card:hover {
-    opacity: 1 !important;
-    transform: scale(1.05) translateY(-5px) !important;
-    box-shadow: 0 10px 25px rgba(13, 7, 118, 0.4); 
-    border-color: #0d0776; /* Midnight Indigo */
+body.cast-page .known-for-grid .media-info .meta {
+    margin: 0;
+    color: var(--text-muted);
+    font-size: var(--text-xs);
+    line-height: 1.4;
 }
 
 /* --- Filmography List Section --- */
+
 #filmography {
-    margin-top: 50px;
+    min-width: 0;
+    margin-top: var(--space-lg);
 }
 
 #filmography h3 {
-    border-bottom: 1px solid #2c3440;
-    padding-bottom: 15px;
-    margin-bottom: 20px;
-    font-size: 1.5rem;
-    color: #fff;
+    margin: 0 0 var(--space-sm);
+    padding-bottom: var(--space-2xs);
+    border-bottom: 1px solid var(--border-soft);
+    color: var(--text);
+    font-size: var(--text-2xl);
+    letter-spacing: var(--tracking-snug);
 }
 
 .film-row {
     display: flex;
-    gap: 20px;
-    padding: 10px 15px;
-    border-radius: 8px;
-    cursor: pointer;
-    transition: background 0.2s, transform 0.2s;
     align-items: center;
+    gap: var(--space-sm);
+    padding: 10px 12px;
+    border-radius: var(--radius-md);
+    color: var(--text);
+    cursor: pointer;
+    transition: background-color var(--dur-hover) var(--ease-out);
 }
 
 .film-row:hover {
-    background: var(--accent-glow); /* Changed from white opacity to Indigo Glow */
-    transform: translateX(5px); /* Adds a smooth little nudge */
+    background: var(--hover-tint);
+}
+
+.film-year {
+    flex-shrink: 0;
+    min-width: 3.5rem;
+    color: var(--text-muted);
+    font-size: var(--text-sm);
+    font-variant-numeric: tabular-nums;
 }
 
 .mini-poster {
+    flex-shrink: 0;
     width: 40px;
     height: 60px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border-soft);
+    background: var(--media-fallback);
     object-fit: cover;
-    border-radius: 4px;
-    border: 1px solid var(--glass-border); /* Updated to Glass */
-    flex-shrink: 0;
 }
 
 .film-info {
     display: flex;
     flex-direction: column;
+    flex: 1;
+    min-width: 0;
 }
 
 .film-title {
-    color: #fff;
-    font-size: 1.1rem;
+    color: var(--text);
+    font-size: var(--text-base);
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+}
+
+.film-title strong {
+    font-weight: 700;
+}
+
+.film-title .badge {
+    position: static;
+    display: inline-flex;
+    align-items: center;
+    margin-inline-start: 8px;
+    vertical-align: middle;
+    line-height: 1.3;
 }
 
 .film-role {
-    color: #9ab;
+    margin-top: 2px;
+    color: var(--text-muted);
+    font-size: var(--text-sm);
     font-style: italic;
-    font-size: 0.95rem;
-    margin-top: 4px;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
 }
 
-/* Media Type Badge (TV vs Movie) */
-.type-badge {
-    font-size: 0.7rem;
-    background: rgba(255, 255, 255, 0.1);
-    padding: 2px 6px;
-    border-radius: 4px;
-    margin-left: 8px;
-    vertical-align: middle;
-    color: #9ab;
-    text-transform: uppercase;
+.film-role:empty {
+    display: none;
 }
 
-/* --- CAST PAGE MOBILE RESPONSIVENESS (< 768px) --- */
-@media (max-width: 768px) {
+/* --- Danger Action (tier list remove) --- */
+
+body.cast-page .danger-btn {
+    padding: 10px 18px;
+    border: 1px solid var(--danger);
+    border-radius: var(--radius-pill);
+    background: transparent;
+    color: var(--danger);
+    font-family: inherit;
+    font-size: var(--text-sm);
+    font-weight: 700;
+    line-height: 1.2;
+    cursor: pointer;
+    touch-action: manipulation;
+    transition:
+        background-color var(--dur-hover) var(--ease-out),
+        border-color var(--dur-hover) var(--ease-out),
+        color var(--dur-hover) var(--ease-out);
+}
+
+body.cast-page .danger-btn:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+}
+
+body.cast-page .danger-btn:hover:not(:disabled) {
+    background: var(--danger-bg);
+    border-color: var(--danger-bg);
+    color: var(--on-danger);
+}
+
+/* --- Dialogs --- */
+
+.sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+    border: 0;
+}
+
+body.cast-page .modal-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 2000;
+    display: none;
+    justify-content: center;
+    align-items: center;
+    padding: var(--space-sm);
+    box-sizing: border-box;
+    background: var(--scrim);
+}
+
+body.cast-page .modal-overlay .auth-card {
+    position: relative;
+    width: min(360px, 100%);
+    max-width: 100%;
+    max-height: min(90vh, 90dvh);
+    overflow-y: auto;
+    box-sizing: border-box;
+    padding: var(--space-lg) var(--space-md);
+    border: 1px solid var(--glass-3-border);
+    border-radius: var(--radius-lg);
+    background: var(--glass-3-bg);
+    -webkit-backdrop-filter: blur(var(--glass-3-blur)) saturate(160%);
+    backdrop-filter: blur(var(--glass-3-blur)) saturate(160%);
+    box-shadow: var(--shadow-3);
+    color: var(--text);
+    text-align: center;
+}
+
+body.cast-page .close-btn {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0;
+    border: none;
+    border-radius: 50%;
+    background: transparent;
+    color: var(--text-soft);
+    font-size: 1.5rem;
+    line-height: 1;
+    cursor: pointer;
+    transition:
+        color var(--dur-hover) var(--ease-out),
+        background-color var(--dur-hover) var(--ease-out);
+}
+
+body.cast-page .close-btn:hover {
+    background: var(--hover-tint);
+    color: var(--text);
+}
+
+body.cast-page .cast-modal-title {
+    margin: 0 0 var(--space-2xs);
+    padding-inline: var(--space-md);
+    color: var(--text);
+}
+
+body.cast-page .cast-modal-hint {
+    margin: 0 0 var(--space-sm);
+    color: var(--text-soft);
+    font-size: var(--text-sm);
+    line-height: 1.5;
+}
+
+body.cast-page #custom-poster-input {
+    display: block;
+    width: 100%;
+    max-width: 100%;
+    margin: 0 0 var(--space-sm);
+    padding: 12px 14px;
+    box-sizing: border-box;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--surface-inset);
+    color: var(--text);
+    font-size: var(--text-base);
+}
+
+body.cast-page .cast-modal-save {
+    width: 100%;
+    min-height: 44px;
+    margin: 0;
+}
+
+body.cast-page .tier-list-selection {
+    max-height: min(400px, 55vh);
+    overflow-y: auto;
+    margin-top: var(--space-sm);
+    padding-right: 4px;
+    text-align: left;
+}
+
+body.cast-page .cast-modal .tier-list-selection .meta {
+    margin: var(--space-sm) 0;
+    text-align: center;
+    font-size: var(--text-sm);
+}
+
+.tier-list-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: var(--space-sm);
+    padding: 12px 0;
+    border-bottom: 1px solid var(--border-soft);
+}
+
+.tier-list-row:last-child {
+    border-bottom: none;
+}
+
+.tier-list-name {
+    flex: 1;
+    min-width: 0;
+    color: var(--text);
+    font-size: var(--text-base);
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+
+body.cast-page .tier-list-action {
+    flex-shrink: 0;
+    width: auto;
+    min-width: 64px;
+    min-height: 44px;
+    padding: 8px 14px;
+    border-radius: var(--radius-pill);
+    font-size: var(--text-xs);
+}
+
+/* --- Responsive --- */
+
+@media (width <= 820px) {
     #person-header {
-        display: flex !important;
-        flex-direction: column !important;
+        flex-direction: column;
+        gap: var(--space-sm);
+        align-items: stretch;
+        margin-bottom: var(--space-lg);
     }
-    
-    /* Dissolve the bio area container so its children become flex items */
+
     #person-bio-area {
-        display: contents !important; 
+        display: contents;
     }
-    
-    /* Reorder the elements */
+
     #person-name {
-        order: 1 !important;
-        margin-bottom: 15px !important;
+        order: 1;
+        margin: 0;
         text-align: center;
     }
+
     #person-left-col {
-        order: 2 !important;
-        margin-bottom: 15px !important;
+        order: 2;
+        width: min(100%, 210px);
+        margin: 0 auto;
     }
+
     #person-biography {
-        order: 3 !important;
+        order: 3;
+        margin: 0;
+        font-size: var(--text-base);
     }
+
     .known-for-section {
-        order: 4 !important;
-        width: 100% !important;
+        order: 4;
+        margin-top: var(--space-sm);
+    }
+}
+
+@media (width <= 768px) {
+    body.cast-page app-header {
+        margin: calc(var(--page-gutter) * -1) calc(var(--page-gutter) * -1) 16px;
+    }
+
+    body.cast-page app-header header {
+        padding: 10px var(--page-gutter) 12px;
+    }
+}
+
+@media (width <= 600px) {
+    .known-for-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .film-row {
+        gap: var(--space-2xs);
+        padding: 8px;
+    }
+
+    .film-year {
+        min-width: 2.75rem;
+        font-size: var(--text-xs);
+    }
+}
+
+/* --- Reduced motion --- */
+
+@media (prefers-reduced-motion: reduce) {
+    body.cast-page .known-for-grid .media-card:hover {
+        transform: none;
     }
 }

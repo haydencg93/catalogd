@@ -1,72 +1,159 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Catalogd | My Stats</title>
-    <link rel="icon" type="image/x-icon" href="assets/catalogdFavicon.png" />
-    <script src="js/core/theme-init.js"></script>
-    <link rel="stylesheet" href="css/index.css">
-    <link rel="stylesheet" href="css/profile.css">
-    <link rel="stylesheet" href="css/stats.css">
-    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@800&display=swap" rel="stylesheet">
-    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-</head>
-<body>
-    <app-header></app-header>
+    <head>
+        <meta charset="UTF-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+        <title>Catalogd | My Stats</title>
+        <link rel="icon" type="image/x-icon" href="assets/catalogdFavicon.png" />
+        <script src="js/core/theme-init.js"></script>
+        <link rel="stylesheet" href="css/index.css" />
+        <link rel="stylesheet" href="css/profile.css" />
+        <link rel="stylesheet" href="css/stats.css" />
+        <link
+            href="https://fonts.googleapis.com/css2?family=Outfit:wght@800&display=swap"
+            rel="stylesheet"
+        />
+        <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    </head>
+    <body class="stats-page">
+        <app-header></app-header>
 
-    <app-loader id="stats-page-loader" class="index-feed-loading page-loader">Crunching the numbers...</app-loader>
+        <app-loader id="stats-page-loader" class="index-feed-loading page-loader">
+            Crunching the numbers...
+        </app-loader>
 
-    <main id="stats-page-content" class="stats-container" hidden aria-busy="true">
-        <h2 class="section-title">Your Statistics</h2>
+        <main id="stats-page-content" class="stats-container" hidden aria-busy="true">
+            <h1 class="section-title">Your Statistics</h1>
 
-        <div class="profile-tabs" id="depth-1-tabs" style="justify-content: center;">
-            <button class="tab-btn active" data-stats-depth="all-time">All-Time</button>
-            <button class="tab-btn" data-stats-depth="by-year">By Year</button>
-            <button class="tab-btn" data-stats-depth="by-season">By Season & Year</button>
-        </div>
-
-        <div id="depth-2-controls" class="controls-container">
+            <div
+                class="profile-tabs stats-depth-tabs"
+                id="depth-1-tabs"
+                role="group"
+                aria-label="Time range"
+            >
+                <button
+                    type="button"
+                    class="tab-btn active"
+                    data-stats-depth="all-time"
+                    aria-pressed="true"
+                >
+                    All-Time
+                </button>
+                <button
+                    type="button"
+                    class="tab-btn"
+                    data-stats-depth="by-year"
+                    aria-pressed="false"
+                >
+                    By Year
+                </button>
+                <button
+                    type="button"
+                    class="tab-btn"
+                    data-stats-depth="by-season"
+                    aria-pressed="false"
+                >
+                    By Season &amp; Year
+                </button>
             </div>
 
-        <div class="filter-nav" style="margin-top: 20px;">
-            <button class="filter-btn active" data-stats-filter="all">All</button>
-            <button class="filter-btn" data-stats-filter="movie">Movies</button>
-            <button class="filter-btn" data-stats-filter="tv">TV</button>
-            <button class="filter-btn" data-stats-filter="anime">Anime</button>
-            <button class="filter-btn" data-stats-filter="book">Books</button>
-            <button class="filter-btn" data-stats-filter="album">Music</button>
-            <button class="filter-btn" data-stats-filter="youtube">YouTube</button>
-        </div>
+            <div id="depth-2-controls" class="controls-container"></div>
 
-        <div id="stats-render-area" class="auth-card" style="width: 100%; max-width: 900px; margin: 0 auto; text-align: left; padding: 30px;">
-            <app-loader id="stats-loader" hidden>Crunching the numbers...</app-loader>
-            
-            <div id="stats-content">
-                <div class="stats-grid" id="basic-stats-grid"></div>
-                
-                <div class="chart-container" style="margin: 40px 0; height: 300px;">
-                    <canvas id="statsChart"></canvas>
+            <div class="filter-nav stats-filter-nav" role="group" aria-label="Media type filter">
+                <button
+                    type="button"
+                    class="filter-btn active"
+                    data-stats-filter="all"
+                    aria-pressed="true"
+                >
+                    All
+                </button>
+                <button
+                    type="button"
+                    class="filter-btn"
+                    data-stats-filter="movie"
+                    aria-pressed="false"
+                >
+                    Movies
+                </button>
+                <button
+                    type="button"
+                    class="filter-btn"
+                    data-stats-filter="tv"
+                    aria-pressed="false"
+                >
+                    TV
+                </button>
+                <button
+                    type="button"
+                    class="filter-btn"
+                    data-stats-filter="anime"
+                    aria-pressed="false"
+                >
+                    Anime
+                </button>
+                <button
+                    type="button"
+                    class="filter-btn"
+                    data-stats-filter="book"
+                    aria-pressed="false"
+                >
+                    Books
+                </button>
+                <button
+                    type="button"
+                    class="filter-btn"
+                    data-stats-filter="album"
+                    aria-pressed="false"
+                >
+                    Music
+                </button>
+                <button
+                    type="button"
+                    class="filter-btn"
+                    data-stats-filter="youtube"
+                    aria-pressed="false"
+                >
+                    YouTube
+                </button>
+            </div>
+
+            <div id="stats-render-area" class="stats-panel">
+                <app-loader id="stats-loader" hidden>Crunching the numbers...</app-loader>
+
+                <div id="stats-content">
+                    <div class="stats-grid" id="basic-stats-grid"></div>
+
+                    <div class="chart-container">
+                        <canvas
+                            id="statsChart"
+                            role="img"
+                            aria-label="Bar chart showing your logged activity over time"
+                        ></canvas>
+                    </div>
+
+                    <div id="heavy-stats-area"></div>
+
+                    <div id="milestones-area"></div>
                 </div>
-
-                <div id="heavy-stats-area"></div>
-                
-                <div id="milestones-area" style="margin-top: 40px;"></div>
             </div>
-        </div>
 
-        <div style="text-align: center; margin-top: 15px;">
-            <button id="refresh-stats-btn" class="secondary-btn" style="font-size: 0.85rem; padding: 8px 16px;">
-                ↻ Refresh This Period
-            </button>
-            <div id="refresh-status" class="meta" style="display: none; margin-top: 5px; font-size: 0.8rem; color: #10b981;">
-                Update queued! The server will crunch your heavy stats shortly.
+            <div class="stats-refresh">
+                <button
+                    id="refresh-stats-btn"
+                    type="button"
+                    class="secondary-btn stats-refresh-btn"
+                >
+                    ↻ Refresh This Period
+                </button>
+                <div id="refresh-status" class="meta stats-note stats-refresh-status is-success">
+                    Update queued! The server will crunch your heavy stats shortly.
+                </div>
             </div>
-        </div>
-    </main>
+        </main>
 
-    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-    <script type="module" src="js/stats.js"></script>
-    <script type="module" src="js/components/AppHeader.js"></script>
-</body>
+        <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+        <script type="module" src="js/stats.js"></script>
+        <script type="module" src="js/components/AppHeader.js"></script>
+    </body>
 </html>

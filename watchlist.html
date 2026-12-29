@@ -1,64 +1,112 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Catalogd | Watchlist</title>
-    <script src="js/core/theme-init.js"></script>
-    <link rel="stylesheet" href="css/index.css">
-    <link rel="stylesheet" href="css/watchlist.css">
-    <link rel="icon" type="image/x-icon" href="assets/catalogdFavicon.png" />
-    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@800&display=swap" rel="stylesheet">
-</head>
-<body>
-    <app-header></app-header>
+    <head>
+        <meta charset="UTF-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+        <title>Catalogd | Watchlist</title>
+        <script src="js/core/theme-init.js"></script>
+        <link rel="stylesheet" href="css/index.css" />
+        <link rel="stylesheet" href="css/watchlist.css" />
+        <link rel="icon" type="image/x-icon" href="assets/catalogdFavicon.png" />
+        <link
+            href="https://fonts.googleapis.com/css2?family=Outfit:wght@800&display=swap"
+            rel="stylesheet"
+        />
+    </head>
+    <body>
+        <app-header></app-header>
 
-    <app-loader id="watchlist-page-loader" class="index-feed-loading page-loader">Loading your watchlist...</app-loader>
+        <app-loader id="watchlist-page-loader" class="index-feed-loading page-loader">
+            Loading your watchlist...
+        </app-loader>
 
-    <main id="watchlist-content" class="profile-container" hidden aria-busy="true">
-        <h1>My Watchlist</h1>
-        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 20px;">
-            <p class="meta" id="watchlist-subtitle" style="margin: 0; border: none; padding: 0;">Loading...</p>
-            <div class="filter-nav">
-                <button id="btn-all"
+        <main id="watchlist-content" class="profile-container" hidden aria-busy="true">
+            <h1>My Watchlist</h1>
+            <div class="watchlist-header">
+                <p class="meta" id="watchlist-subtitle">Loading...</p>
+                <div class="filter-nav" role="group" aria-label="Filter watchlist by media type">
+                    <button
+                        type="button"
+                        id="btn-all"
                         class="filter-btn active"
-                        data-watchlist-filter="all">All</button>
+                        data-watchlist-filter="all"
+                        aria-pressed="true"
+                    >
+                        All
+                    </button>
 
-                <button id="btn-movie"
+                    <button
+                        type="button"
+                        id="btn-movie"
                         class="filter-btn"
-                        data-watchlist-filter="movie">Movies</button>
+                        data-watchlist-filter="movie"
+                        aria-pressed="false"
+                    >
+                        Movies
+                    </button>
 
-                <button id="btn-tv"
+                    <button
+                        type="button"
+                        id="btn-tv"
                         class="filter-btn"
-                        data-watchlist-filter="tv">TV</button>
+                        data-watchlist-filter="tv"
+                        aria-pressed="false"
+                    >
+                        TV
+                    </button>
 
-                <button id="btn-anime"
+                    <button
+                        type="button"
+                        id="btn-anime"
                         class="filter-btn"
-                        data-watchlist-filter="anime">Anime</button>
+                        data-watchlist-filter="anime"
+                        aria-pressed="false"
+                    >
+                        Anime
+                    </button>
 
-                <button id="btn-book"
+                    <button
+                        type="button"
+                        id="btn-book"
                         class="filter-btn"
-                        data-watchlist-filter="book">Books</button>
+                        data-watchlist-filter="book"
+                        aria-pressed="false"
+                    >
+                        Books
+                    </button>
 
-                <button id="btn-album"
+                    <button
+                        type="button"
+                        id="btn-album"
                         class="filter-btn"
-                        data-watchlist-filter="album">Music</button>
+                        data-watchlist-filter="album"
+                        aria-pressed="false"
+                    >
+                        Music
+                    </button>
 
-                <button id="btn-youtube"
+                    <button
+                        type="button"
+                        id="btn-youtube"
                         class="filter-btn"
-                        data-watchlist-filter="youtube">YouTube</button>
+                        data-watchlist-filter="youtube"
+                        aria-pressed="false"
+                    >
+                        YouTube
+                    </button>
+                </div>
             </div>
-        </div>
-        
-        <app-loader id="watchlist-section-loader" class="section-loader" hidden>Gathering your saved titles...</app-loader>
 
-        <div class="grid" id="watchlist-grid"></div>
-        <div id="watchlist-pagination" style="display: flex; justify-content: center; align-items: center; gap: 15px; margin-top: 40px; margin-bottom: 20px;"></div>
+            <app-loader id="watchlist-section-loader" class="section-loader" hidden>
+                Gathering your saved titles...
+            </app-loader>
 
-    </main>
+            <div class="grid" id="watchlist-grid"></div>
+            <div id="watchlist-pagination"></div>
+        </main>
 
-    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-    <script type="module" src="js/watchlist.js"></script>
-    <script type="module" src="js/components/AppHeader.js"></script>
-</body>
+        <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+        <script type="module" src="js/watchlist.js"></script>
+        <script type="module" src="js/components/AppHeader.js"></script>
+    </body>
 </html>

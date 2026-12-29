@@ -1,66 +1,97 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Catalogd | Fandom</title>
-    <script src="js/core/theme-init.js"></script>
-    <link rel="stylesheet" href="css/index.css">
-    <link rel="stylesheet" href="css/details.css">
-    <link rel="stylesheet" href="css/fandom.css">
-    <link rel="icon" type="image/x-icon" href="assets/catalogdFavicon.png" />
-    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@800&display=swap" rel="stylesheet">
-</head>
-<body>
-    <app-header></app-header>
+    <head>
+        <meta charset="UTF-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+        <title>Catalogd | Fandom</title>
+        <script src="js/core/theme-init.js"></script>
+        <link rel="stylesheet" href="css/index.css" />
+        <link rel="stylesheet" href="css/details.css" />
+        <link rel="stylesheet" href="css/fandom.css" />
+        <link rel="icon" type="image/x-icon" href="assets/catalogdFavicon.png" />
+        <link
+            href="https://fonts.googleapis.com/css2?family=Outfit:wght@800&display=swap"
+            rel="stylesheet"
+        />
+    </head>
+    <body>
+        <app-header></app-header>
 
-    <app-loader id="fandom-page-loader" class="index-feed-loading page-loader">Recalling the fandom lore...</app-loader>
+        <app-loader id="fandom-page-loader" class="index-feed-loading page-loader">
+            Recalling the fandom lore...
+        </app-loader>
 
-    <main id="fandom-content" class="details-container" hidden aria-busy="true">
-        <div id="left-col">
-            <div id="fandom-poster-area">
-                <img id="fandom-image" src="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='500' height='750'><rect width='500' height='750' fill='%2314181c'/><text x='50%' y='50%' dominant-baseline='middle' text-anchor='middle' font-family='sans-serif' font-size='24' fill='%239ab'>Loading...</text></svg>" alt="Fandom Art">
+        <main id="fandom-content" class="details-container" hidden aria-busy="true">
+            <div id="left-col">
+                <div id="fandom-poster-area">
+                    <img
+                        id="fandom-image"
+                        src="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='500' height='750'></svg>"
+                        alt="Fandom art"
+                    />
+                </div>
+                <button type="button" id="follow-fandom-btn" class="primary-btn">
+                    Follow Fandom
+                </button>
             </div>
-            <button id="follow-fandom-btn" class="primary-btn" style="width: 100%; margin-top: 15px;">Follow Fandom</button>
+
+            <div class="info-pane">
+                <h1 id="fandom-title">Loading Wikipedia Lore...</h1>
+                <span id="fandom-badge" class="badge"></span>
+                <div id="fandom-meta" class="meta">Universal Translator Active</div>
+
+                <div class="rating-section">
+                    <h3>Wikipedia Summary</h3>
+                    <p id="fandom-overview"></p>
+                    <a id="wiki-link" href="#" target="_blank" rel="noopener noreferrer"
+                        >Read full article on Wikipedia →</a
+                    >
+                </div>
+
+                <div id="fandom-plot-section" class="rating-section">
+                    <h3>Plot</h3>
+                    <div id="fandom-plot-content" class="wiki-content"></div>
+                </div>
+
+                <div id="fandom-cast-section" class="rating-section">
+                    <h3>Cast &amp; Characters</h3>
+                    <div id="fandom-cast-content" class="wiki-content"></div>
+                </div>
+            </div>
+        </main>
+
+        <div id="character-modal" class="modal-overlay">
+            <div
+                class="auth-card cast-modal-card fandom-modal-card"
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="character-modal-title"
+            >
+                <button
+                    type="button"
+                    class="close-btn"
+                    id="close-character-modal"
+                    aria-label="Close characters"
+                >
+                    ×
+                </button>
+                <h2 id="character-modal-title">All Characters</h2>
+                <input
+                    type="text"
+                    id="character-search-input"
+                    class="fandom-modal-input"
+                    placeholder="Search by character name..."
+                    aria-label="Search by character name"
+                />
+                <div id="full-character-grid" class="fandom-character-grid modal-cast-grid"></div>
+                <button type="button" id="load-more-chars-btn" class="secondary-btn">
+                    Load More
+                </button>
+            </div>
         </div>
-        
-        <div class="info-pane">
-            <h1 id="fandom-title">Loading Wikipedia Lore...</h1>
-            <span id="fandom-badge" class="badge" style="position: static; order: 2; display: none; margin-top: 8px;"></span>
-            <div id="fandom-meta" class="meta">Universal Translator Active</div>
-            
-            <div class="rating-section">
-                <h3>Wikipedia Summary</h3>
-                <p id="fandom-overview" style="line-height: 1.6;"></p>
-                <a id="wiki-link" href="#" target="_blank" style="color: var(--accent); display: none; margin-top: 10px;">Read full article on Wikipedia →</a>
-            </div>
 
-            <div id="fandom-plot-section" class="rating-section" style="display: none; margin-top: 20px;">
-                <h3>Plot</h3>
-                <div id="fandom-plot-content" class="wiki-content"></div>
-            </div>
-
-            <div id="fandom-cast-section" class="rating-section" style="display: none; margin-top: 20px;">
-                <h3>Cast & Characters</h3>
-                <!-- <p class="meta" style="margin-bottom: 15px;">Click a character to view their profile.</p> -->
-                <div id="fandom-cast-content" class="wiki-content"></div>
-            </div>
-        </div>
-    </main>
-
-    <div id="character-modal" class="modal-overlay">
-        <div class="auth-card cast-modal-card">
-            <button class="close-btn" id="close-character-modal">×</button>
-            <h2 style="margin-top: 0;">All Characters</h2>
-            <input type="text" id="character-search-input" placeholder="Search by character name...">
-            <div id="full-character-grid" class="fandom-character-grid modal-cast-grid">
-            </div>
-            <button id="load-more-chars-btn" class="secondary-btn" style="display: none; width: 100%; margin-top: 15px;">Load More</button>
-        </div>
-    </div>
-    
-    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-    <script type="module" src="js/fandom.js"></script>
-    <script type="module" src="js/components/AppHeader.js"></script>
-</body>
+        <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+        <script type="module" src="js/fandom.js"></script>
+        <script type="module" src="js/components/AppHeader.js"></script>
+    </body>
 </html>

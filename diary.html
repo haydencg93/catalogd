@@ -1,142 +1,226 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Catalogd | Diary</title>
-    <script src="js/core/theme-init.js"></script>
-    <link rel="stylesheet" href="css/index.css">
-    <link rel="stylesheet" href="css/diary.css">
-    <link rel="icon" type="image/x-icon" href="assets/catalogdFavicon.png" />
-    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@800&display=swap" rel="stylesheet">
-</head>
-<body>
-    <app-header></app-header>
+    <head>
+        <meta charset="UTF-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+        <title>Catalogd | Diary</title>
+        <script src="js/core/theme-init.js"></script>
+        <link rel="stylesheet" href="css/index.css" />
+        <link rel="stylesheet" href="css/diary.css" />
+        <link rel="icon" type="image/x-icon" href="assets/catalogdFavicon.png" />
+        <link
+            href="https://fonts.googleapis.com/css2?family=Outfit:wght@800&display=swap"
+            rel="stylesheet"
+        />
+    </head>
+    <body>
+        <app-header></app-header>
 
-    <app-loader id="diary-page-loader" class="index-feed-loading page-loader">Opening your diary...</app-loader>
+        <app-loader id="diary-page-loader" class="index-feed-loading page-loader">
+            Opening your diary...
+        </app-loader>
 
-    <main id="diary-content" class="diary-container" hidden aria-busy="true">
-        <div class="diary-header">
-            <h1>Diary</h1>
-            <div class="diary-controls">
-                <input type="text" id="diary-search" placeholder="Search titles...">
-                <button id="toggle-filters-btn" class="secondary-btn">⚙️ Filters</button>
+        <main id="diary-content" class="diary-container" hidden aria-busy="true">
+            <div class="diary-header">
+                <h1>Diary</h1>
+                <div class="diary-controls">
+                    <input
+                        type="text"
+                        id="diary-search"
+                        placeholder="Search titles..."
+                        aria-label="Search diary entries"
+                    />
+                    <button
+                        type="button"
+                        id="toggle-filters-btn"
+                        class="secondary-btn"
+                        aria-expanded="false"
+                        aria-controls="advanced-filters"
+                    >
+                        ⚙️ Filters
+                    </button>
+                </div>
             </div>
-        </div>
 
-        <div id="advanced-filters" class="filter-panel">
-            <select id="rating-filter">
-                <option value="all">All Ratings</option>
-                <option value="5">★★★★★</option>
-                <option value="4">★★★★</option>
-                <option value="3">★★★</option>
-                <option value="2">★★</option>
-                <option value="1">★</option>
-            </select>
-            <select id="year-filter">
-                <option value="all">All Release Years</option>
-                <!-- JS will populate this -->
-            </select>
-            <select id="liked-filter">
-                <option value="all">Liked or Not</option>
-                <option value="liked">Liked</option>
-                <option value="unliked">Not Liked</option>
-            </select>
-            <select id="review-filter">
-                <option value="all">Reviewed or Not</option>
-                <option value="reviewed">Reviewed</option>
-                <option value="unreviewed">Not Reviewed</option>
-            </select>
-            <select id="rewatch-filter">
-                <option value="all">All Watches</option>
-                <option value="rewatch">Rewatch/Reread</option>
-                <option value="first">First Time</option>
-            </select>
-            <select id="tag-filter">
-                <option value="all">All Tags</option>
-                <!-- JS will populate this -->
-            </select>
-        </div>
-        
-        <div class="diary-stats">
-            <div class="stat-item"><span id="total-logs">0</span> Logs</div>
-            <div class="stat-item"><span id="avg-rating">0.0</span> Avg Rating</div> 
-            <div class="stat-item"><span id="total-movies">0</span> Movies</div>
-            <div class="stat-item"><span id="total-series">0</span> Series</div>
-            <div class="stat-item"><span id="total-anime-movies">0</span>Anime Movies</div>
-            <div class="stat-item"><span id="total-anime-series">0</span>Anime Series</div>
-            <div class="stat-item"><span id="total-books">0</span> Books</div>
-            <div class="stat-item"><span id="total-albums">0</span> Albums</div>
-            <div class="stat-item"><span id="total-songs">0</span> Songs</div>
-            <div class="stat-item"><span id="total-youtube">0</span> Videos</div>
-            <div class="stat-item"><span id="total-time">0</span> Minutes</div>
-        </div>
+            <div id="advanced-filters" class="filter-panel">
+                <select id="rating-filter" aria-label="Filter by rating">
+                    <option value="all">All Ratings</option>
+                    <option value="5">★★★★★</option>
+                    <option value="4">★★★★</option>
+                    <option value="3">★★★</option>
+                    <option value="2">★★</option>
+                    <option value="1">★</option>
+                </select>
+                <select id="year-filter" aria-label="Filter by release year">
+                    <option value="all">All Release Years</option>
+                    <!-- JS will populate this -->
+                </select>
+                <select id="liked-filter" aria-label="Filter by liked status">
+                    <option value="all">Liked or Not</option>
+                    <option value="liked">Liked</option>
+                    <option value="unliked">Not Liked</option>
+                </select>
+                <select id="review-filter" aria-label="Filter by review status">
+                    <option value="all">Reviewed or Not</option>
+                    <option value="reviewed">Reviewed</option>
+                    <option value="unreviewed">Not Reviewed</option>
+                </select>
+                <select id="rewatch-filter" aria-label="Filter by watch count">
+                    <option value="all">All Watches</option>
+                    <option value="rewatch">Rewatch/Reread</option>
+                    <option value="first">First Time</option>
+                </select>
+                <select id="tag-filter" aria-label="Filter by tag">
+                    <option value="all">All Tags</option>
+                    <!-- JS will populate this -->
+                </select>
+            </div>
 
-        <div class="filter-nav">
-            <button id="btn-all"
+            <div class="diary-stats">
+                <div class="stat-item"><span id="total-logs">0</span> Logs</div>
+                <div class="stat-item"><span id="avg-rating">0.0</span> Avg Rating</div>
+                <div class="stat-item"><span id="total-movies">0</span> Movies</div>
+                <div class="stat-item"><span id="total-series">0</span> Series</div>
+                <div class="stat-item"><span id="total-anime-movies">0</span> Anime Movies</div>
+                <div class="stat-item"><span id="total-anime-series">0</span> Anime Series</div>
+                <div class="stat-item"><span id="total-books">0</span> Books</div>
+                <div class="stat-item"><span id="total-albums">0</span> Albums</div>
+                <div class="stat-item"><span id="total-songs">0</span> Songs</div>
+                <div class="stat-item"><span id="total-youtube">0</span> Videos</div>
+                <div class="stat-item"><span id="total-time">0</span> Minutes</div>
+            </div>
+
+            <div class="filter-nav" role="group" aria-label="Filter by media type">
+                <button
+                    type="button"
+                    id="btn-all"
                     class="filter-btn active"
-                    data-diary-type="all">All</button>
+                    data-diary-type="all"
+                    aria-pressed="true"
+                >
+                    All
+                </button>
 
-            <button id="btn-movie"
+                <button
+                    type="button"
+                    id="btn-movie"
                     class="filter-btn"
-                    data-diary-type="movie">Movies</button>
+                    data-diary-type="movie"
+                    aria-pressed="false"
+                >
+                    Movies
+                </button>
 
-            <button id="btn-tv"
+                <button
+                    type="button"
+                    id="btn-tv"
                     class="filter-btn"
-                    data-diary-type="tv">TV</button>
+                    data-diary-type="tv"
+                    aria-pressed="false"
+                >
+                    TV
+                </button>
 
-            <button id="btn-anime"
+                <button
+                    type="button"
+                    id="btn-anime"
                     class="filter-btn"
-                    data-diary-type="anime">Anime</button>
+                    data-diary-type="anime"
+                    aria-pressed="false"
+                >
+                    Anime
+                </button>
 
-            <button id="btn-book"
+                <button
+                    type="button"
+                    id="btn-book"
                     class="filter-btn"
-                    data-diary-type="book">Books</button>
+                    data-diary-type="book"
+                    aria-pressed="false"
+                >
+                    Books
+                </button>
 
-            <button id="btn-album"
+                <button
+                    type="button"
+                    id="btn-album"
                     class="filter-btn"
-                    data-diary-type="album">Music</button>
+                    data-diary-type="album"
+                    aria-pressed="false"
+                >
+                    Music
+                </button>
 
-            <button id="btn-youtube"
+                <button
+                    type="button"
+                    id="btn-youtube"
                     class="filter-btn"
-                    data-diary-type="youtube">YouTube</button>
-        </div>
+                    data-diary-type="youtube"
+                    aria-pressed="false"
+                >
+                    YouTube
+                </button>
+            </div>
 
-        <app-loader id="diary-section-loader" class="section-loader" hidden>Filtering your diary...</app-loader>
+            <app-loader id="diary-section-loader" class="section-loader" hidden>
+                Filtering your diary...
+            </app-loader>
 
-        <div class="table-wrapper">
-            <table id="diary-table">
-                <thead>
-                    <tr>
-                        <th data-sort="date" class="sortable">Date <span id="date-sort-icon">↓</span></th>
-                        <th>Cover</th>
-                        <th data-sort="name" class="sortable">Name <span id="name-sort-icon"></span></th>
-                        <th data-sort="released" class="sortable">Released <span id="released-sort-icon"></span></th>
-                        <th data-sort="rating" class="sortable">Rating <span id="rating-sort-icon"></span></th>
-                        <th>Review</th>
-                        <th>Tags</th>
-                        <th>Action</th>
-                    </tr>
-                </thead>
-                <tbody id="diary-body">
-                    </tbody>
-            </table>
-            <div id="load-more-container">
-                <button id="load-more-btn" class="secondary-btn">Load More Entries</button>
+            <div class="table-wrapper">
+                <table id="diary-table" aria-label="Diary entries">
+                    <thead>
+                        <tr>
+                            <th
+                                scope="col"
+                                data-sort="date"
+                                class="sortable"
+                                tabindex="0"
+                                aria-sort="descending"
+                            >
+                                Date <span id="date-sort-icon" aria-hidden="true">↓</span>
+                            </th>
+                            <th scope="col">Cover</th>
+                            <th scope="col" data-sort="name" class="sortable" tabindex="0">
+                                Name <span id="name-sort-icon" aria-hidden="true"></span>
+                            </th>
+                            <th scope="col" data-sort="released" class="sortable" tabindex="0">
+                                Released <span id="released-sort-icon" aria-hidden="true"></span>
+                            </th>
+                            <th scope="col" data-sort="rating" class="sortable" tabindex="0">
+                                Rating <span id="rating-sort-icon" aria-hidden="true"></span>
+                            </th>
+                            <th scope="col">Review</th>
+                            <th scope="col">Tags</th>
+                            <th scope="col">Action</th>
+                        </tr>
+                    </thead>
+                    <tbody id="diary-body"></tbody>
+                </table>
+                <div id="load-more-container">
+                    <button type="button" id="load-more-btn" class="secondary-btn">
+                        Load More Entries
+                    </button>
+                </div>
+            </div>
+        </main>
+
+        <div
+            id="review-modal"
+            class="modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="modal-title"
+            aria-hidden="true"
+        >
+            <div class="modal-content" tabindex="-1">
+                <button type="button" class="close-modal" aria-label="Close review">&times;</button>
+                <h2 id="modal-title">Review</h2>
+                <div id="modal-body"></div>
             </div>
         </div>
-    </main>
 
-    <div id="review-modal" class="modal">
-        <div class="modal-content">
-            <span class="close-modal">&times;</span>
-            <h2 id="modal-title">Review</h2>
-            <div id="modal-body"></div>
-        </div>
-    </div>
-
-    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-    <script type="module" src="js/diary.js"></script>
-    <script type="module" src="js/components/AppHeader.js"></script>
-</body>
+        <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+        <script type="module" src="js/diary.js"></script>
+        <script type="module" src="js/components/AppHeader.js"></script>
+    </body>
 </html>

@@ -1,431 +1,730 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Catalogd | Settings</title>
-    <script src="js/core/theme-init.js"></script>
-    <link rel="stylesheet" href="css/index.css">
-    <link rel="stylesheet" href="css/settings.css">
-    <link rel="icon" type="image/x-icon" href="assets/catalogdFavicon.png" />
-    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@800&display=swap" rel="stylesheet">
-</head>
-<body>
-    <app-header></app-header>
+    <head>
+        <meta charset="UTF-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+        <title>Catalogd | Settings</title>
+        <script src="js/core/theme-init.js"></script>
+        <link rel="stylesheet" href="css/index.css" />
+        <link rel="stylesheet" href="css/settings.css" />
+        <link rel="icon" type="image/x-icon" href="assets/catalogdFavicon.png" />
+        <link
+            href="https://fonts.googleapis.com/css2?family=Outfit:wght@800&display=swap"
+            rel="stylesheet"
+        />
+    </head>
+    <body class="settings-page">
+        <app-header></app-header>
 
-    <app-loader id="settings-page-loader" class="index-feed-loading page-loader">Loading your account settings...</app-loader>
+        <app-loader id="settings-page-loader" class="index-feed-loading page-loader">
+            Loading your account settings...
+        </app-loader>
 
-    <main id="settings-content" class="settings-container" hidden aria-busy="true">
-        <h1>Account Settings</h1>
+        <main id="settings-content" class="settings-container" hidden aria-busy="true">
+            <h1>Account Settings</h1>
 
-        <section class="settings-card">
-            <h3>Public Profile</h3>
-            <div class="input-group">
-                <label>Display Name</label>
-                <input type="text" id="edit-name" placeholder="Full Name">
-            </div>
-            <div class="input-group">
-                <label>Username</label>
-                <input type="text" id="edit-username" placeholder="username">
-            </div>
-            <div class="input-group">
-                <label>Profile Picture URL</label>
-                <input type="url" id="edit-avatar" placeholder="https://example.com/image.jpg">
-            </div>
-            <div class="input-group">
-                <label>Banner Image URL</label>
-                <input type="url" id="edit-banner" placeholder="https://example.com/banner.jpg">
-            </div>
-            <div class="input-group">
-                <label>Bio</label>
-                <textarea id="edit-bio" placeholder="Tell the world about your taste..." 
-                        style="width: 100%; background: #14181c; border: 1px solid #2c3440; border-radius: 8px; color: white; padding: 12px; font-family: inherit; resize: vertical;"></textarea>
-            </div>
-            <div class="input-group">
-                <label>Website Link</label>
-                <input type="url" id="edit-website" placeholder="https://letterboxd.com/user">
-            </div>
-
-            <div style="margin-top: 30px; margin-bottom: 20px; padding-top: 20px; border-top: 1px solid #2c3440;">
-                <h4 style="margin-top: 0; color: #9ab; margin-bottom: 15px;">Social Media Usernames</h4>
-                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 15px;">
-                    <div class="input-group" style="margin-bottom: 0;">
-                        <label>Instagram</label>
-                        <input type="text" id="edit-instagram" placeholder="username">
-                    </div>
-                    <div class="input-group" style="margin-bottom: 0;">
-                        <label>Snapchat</label>
-                        <input type="text" id="edit-snapchat" placeholder="username">
-                    </div>
-                    <div class="input-group" style="margin-bottom: 0;">
-                        <label>TikTok</label>
-                        <input type="text" id="edit-tiktok" placeholder="username">
-                    </div>
-                    <div class="input-group" style="margin-bottom: 0;">
-                        <label>YouTube</label>
-                        <input type="text" id="edit-youtube" placeholder="channel alias (e.g. @mkbhd)">
-                    </div>
-                    <div class="input-group" style="margin-bottom: 0;">
-                        <label>GitHub</label>
-                        <input type="text" id="edit-github" placeholder="username">
-                    </div>
-                    <div class="input-group" style="margin-bottom: 0;">
-                        <label>Reddit</label>
-                        <input type="text" id="edit-reddit" placeholder="username">
-                    </div>
-                    <div class="input-group" style="margin-bottom: 0;">
-                        <label>Goodreads</label>
-                        <input type="text" id="edit-goodreads" placeholder="username">
-                    </div>
-                    <div class="input-group" style="margin-bottom: 0;">
-                        <label>Facebook</label>
-                        <input type="text" id="edit-facebook" placeholder="username">
-                    </div>
-                    <div class="input-group" style="margin-bottom: 0;">
-                        <label>X</label>
-                        <input type="text" id="edit-x" placeholder="username">
-                    </div>
-                    <div class="input-group" style="margin-bottom: 0;">
-                        <label>Pinterest</label>
-                        <input type="text" id="edit-pinterest" placeholder="username">
-                    </div>
-                    <div class="input-group" style="margin-bottom: 0;">
-                        <label>Letterboxd</label>
-                        <input type="text" id="edit-letterboxd" placeholder="username">
-                    </div>
-                    <div class="input-group" style="margin-bottom: 0;">
-                        <label>Discord</label>
-                        <input type="text" id="edit-discord" placeholder="username">
-                    </div>
-                    <div class="input-group" style="margin-bottom: 0;">
-                        <label>Apple Music</label>
-                        <input type="text" id="edit-apple-music" placeholder="profile name">
-                    </div>
-                    <div class="input-group" style="margin-bottom: 0;">
-                        <label>Spotify</label>
-                        <input type="text" id="edit-spotify" placeholder="username">
-                    </div>
-                    <div class="input-group" style="margin-bottom: 0; grid-column: 1 / -1;">
-                        <label>ListenBrainz</label>
-                        <input type="text" id="display-listenbrainz-username" disabled style="background: rgba(0,0,0,0.2); color: #9ab; cursor: not-allowed;">
-                        <p id="listenbrainz-profile-status" class="meta" style="margin: 6px 0 0;">Not shown on profile</p>
-                    </div>
-                </div>
-            </div>
-            <div class="input-group" style="margin-top: 20px;">
-                <label>Your Shareable Profile Link</label>
-                <div style="display: flex; gap: 10px; align-items: center;">
-                    <input type="text" id="display-custom-link" disabled style="background: rgba(0,0,0,0.2); color: #9ab; cursor: copy; border-color: transparent; flex-grow: 1; margin: 0;">
-                    <button id="settings-share-btn" type="button" style="background: none; border: none; cursor: pointer; font-size: 1.3rem; padding: 0; margin: 0; opacity: 0.7; transition: opacity 0.2s, transform 0.2s;" title="Copy Profile Link">🔗</button>
-                </div>
-            </div>
-            
-            <button id="save-profile-btn" class="primary-btn">Update Profile</button>
-        </section>
-
-        <section class="settings-card">
-            <h3>Favorites</h3>
-            <p class="meta">Select your top 5 for each category. Your #1 from each becomes your "Top 3 All".</p>
-            
-            <div class="input-group">
-                <label>Search to add Favorite</label>
-                <input type="text" id="fav-search-input" placeholder="Search movies, tv, books,...">
-                <div id="fav-search-results" class="search-results-dropdown"></div>
-            </div>
-
-            <div id="favorites-manager">
-            </div>
-            <button id="save-favs-btn" class="primary-btn" style="margin-top: 20px;">Save Favorites</button>
-        </section>
-
-        <section class="settings-card">
-            <h3>Your Preferences</h3>
-            <p class="meta">Select your preferred platforms and languages. We'll use these to auto-filter your searches and recommendations.</p>
-
-            <h4 style="color: #9ab; margin-top: 20px; margin-bottom: 10px;">Services</h4>
-            <div class="input-group">
-                <label>Streaming Providers (Movies/TV)</label>
-                <div id="settings-streaming-container" class="pill-grid" style="margin-top: 10px;">
-                    <p class="meta" style="margin:0;">Loading providers...</p>
-                </div>
-            </div>
-
-            <div class="input-group" style="margin-top: 25px;">
-                <label>Buying & Renting Providers (Movies/TV)</label>
-                <div id="settings-buying-container" class="pill-grid" style="margin-top: 10px;">
-                    <p class="meta" style="margin:0;">Loading providers...</p>
-                </div>
-            </div>
-
-            <div class="input-group" style="margin-top: 25px;">
-                <label>Listening Providers (Music)</label>
-                <div id="settings-listening-container" class="pill-grid" style="margin-top: 10px;">
-                    <div class="pill" data-id="spotify" data-service-category="listening" role="button" tabindex="0">Spotify</div>
-                    <div class="pill" data-id="applemusic" data-service-category="listening" role="button" tabindex="0">Apple Music</div>
-                    <div class="pill" data-id="youtubemusic" data-service-category="listening" role="button" tabindex="0">YouTube Music</div>
-                    <div class="pill" data-id="tidal" data-service-category="listening" role="button" tabindex="0">Tidal</div>
-                    <div class="pill" data-id="amazonmusic" data-service-category="listening" role="button" tabindex="0">Amazon Music</div>
-                </div>
-            </div>
-
-            <h4 style="color: #9ab; margin-top: 35px; margin-bottom: 10px;">Languages</h4>
-            <div class="input-group">
-                <label>Preferred Languages</label>
-                <div id="settings-languages-container" class="pill-grid" style="margin-top: 10px;">
-                    <p class="meta" style="margin:0;">Loading languages...</p>
-                </div>
-            </div>
-            
-            <button id="save-services-btn" class="primary-btn" style="margin-top: 20px;">Save Preferences</button>
-        </section>
-
-        <section class="settings-card">
-            <h3>Privacy</h3>
-            <p class="meta">Control who can see your tracking activity on your profile.</p>
-            
-            <div class="input-group" style="flex-direction: row; align-items: center; gap: 10px; margin-top: 15px;">
-                <input type="checkbox" id="toggle-active-status" style="width: auto;">
-                <label for="toggle-active-status" style="margin: 0;">Show Active Status (Watching/Reading)</label>
-            </div>
-            
-            <div class="input-group" style="flex-direction: row; align-items: center; gap: 10px; margin-top: 10px;">
-                <input type="checkbox" id="toggle-paused-status" style="width: auto;">
-                <label for="toggle-paused-status" style="margin: 0;">Show Paused & Dropped</label>
-            </div>
-
-            <div class="input-group" style="flex-direction: row; align-items: center; gap: 10px; margin-top: 10px;">
-                <input type="checkbox" id="toggle-fandoms-status" style="width: auto;">
-                <label for="toggle-fandoms-status" style="margin: 0;">Show Followed Fandoms</label>
-            </div>
-
-            <div class="input-group" style="flex-direction: row; align-items: center; gap: 10px; margin-top: 10px;">
-                <input type="checkbox" id="toggle-characters-status" style="width: auto;">
-                <label for="toggle-characters-status" style="margin: 0;">Show Tracked People</label>
-            </div>
-
-            <button id="save-privacy-btn" class="primary-btn" style="margin-top: 20px;">Save Privacy Settings</button>
-        </section>
-
-        <section class="settings-card">
-            <h3>Security</h3>
-
-            <div class="input-group">
-                <label>Current Email</label>
-                <input type="email" id="current-email" placeholder="you@example.com" disabled>
-            </div>
-            <div class="input-group">
-                <label>New Email</label>
-                <input type="email" id="new-email" placeholder="new-email@example.com">
-            </div>
-            <div class="input-group">
-                <label>Current Password</label>
-                <input type="password" id="change-email-password" placeholder="Enter your current password">
-            </div>
-            <button id="change-email-btn" class="secondary-btn" style="margin-bottom: 20px;">Change Email</button>
-
-            <div class="input-group">
-                <label>New Password</label>
-                <input type="password" id="new-password" placeholder="Min 6 characters">
-            </div>
-            <div class="input-group">
-                <label>Confirm New Password</label>
-                <input type="password" id="confirm-new-password" placeholder="Repeat password">
-            </div>
-            <button id="change-password-btn" class="secondary-btn">Change Password</button>
-        </section>
-
-        <section class="settings-card">
-            <h3>Data</h3>
-            <h4>Full Account Export</h4>
-            <p class="meta" style="margin-bottom: 15px;">Download a complete backup of your account, including all media logs, favorites, and settings.</p>
-            <p class="meta" style="margin-bottom: 15px;">Note: Whether you have liked a media item or not will NOT be included in the export due to not supported on some 3rd party platforms.</p>
-            
-            <div class="input-group">
-                <label>Export Range</label>
-                <select id="export-range-select">
-                    <option value="all">ALL TIME</option>
-                    <option value="range">Date Range</option>
-                </select>
-            </div>
-
-            <div id="date-range-inputs" class="export-date-container" style="display:none;">
+            <section class="settings-card" aria-labelledby="profile-heading">
+                <h3 id="profile-heading">Public Profile</h3>
                 <div class="input-group">
-                    <label>Start Date</label>
-                    <input type="date" id="export-start-date">
+                    <label for="edit-name">Display Name</label>
+                    <input type="text" id="edit-name" placeholder="Full Name" />
                 </div>
                 <div class="input-group">
-                    <label>End Date</label>
-                    <input type="date" id="export-end-date">
+                    <label for="edit-username">Username</label>
+                    <input type="text" id="edit-username" placeholder="username" />
                 </div>
-            </div>
-
-            <div class="input-group">
-                <label id="export-type-label">Export Types</label>
-                <div id="export-type-options" role="group" aria-labelledby="export-type-label" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; margin-top: 10px;">
-                    <label style="display: flex; align-items: center; gap: 8px; font-weight: normal; margin: 0;">
-                        <input type="checkbox" class="export-type-checkbox" value="movie" checked style="width: auto; margin: 0;">
-                        Movies
-                    </label>
-                    <label style="display: flex; align-items: center; gap: 8px; font-weight: normal; margin: 0;">
-                        <input type="checkbox" class="export-type-checkbox" value="tv" checked style="width: auto; margin: 0;">
-                        TV Shows
-                    </label>
-                    <label style="display: flex; align-items: center; gap: 8px; font-weight: normal; margin: 0;">
-                        <input type="checkbox" class="export-type-checkbox" value="anime" checked style="width: auto; margin: 0;">
-                        Anime
-                    </label>
-                    <label style="display: flex; align-items: center; gap: 8px; font-weight: normal; margin: 0;">
-                        <input type="checkbox" class="export-type-checkbox" value="book" checked style="width: auto; margin: 0;">
-                        Books
-                    </label>
-                    <label style="display: flex; align-items: center; gap: 8px; font-weight: normal; margin: 0;">
-                        <input type="checkbox" class="export-type-checkbox" value="album" checked style="width: auto; margin: 0;">
-                        Music
-                    </label>
-                    <label style="display: flex; align-items: center; gap: 8px; font-weight: normal; margin: 0;">
-                        <input type="checkbox" class="export-type-checkbox" value="youtube" checked style="width: auto; margin: 0;">
-                        YouTube
-                    </label>
+                <div class="input-group">
+                    <label for="edit-avatar">Profile Picture URL</label>
+                    <input
+                        type="url"
+                        id="edit-avatar"
+                        placeholder="https://example.com/image.jpg"
+                    />
                 </div>
-                <button id="select-all-export-types" type="button" class="secondary-btn" aria-pressed="true" style="margin-top: 10px; width: auto; padding: 8px 14px;">Deselect All</button>
-            </div>
-
-            <button id="start-export-btn" class="primary-btn">Download Full Account ZIP</button>
-
-            <div id="export-status" style="display:none; margin-top: 15px;">
-                <div style="background: #2c3440; height: 10px; border-radius: 5px; overflow: hidden;">
-                    <div id="export-progress-bar" style="width: 0%; height: 100%; background: #00e054; transition: width 0.3s;"></div>
+                <div class="input-group">
+                    <label for="edit-banner">Banner Image URL</label>
+                    <input
+                        type="url"
+                        id="edit-banner"
+                        placeholder="https://example.com/banner.jpg"
+                    />
                 </div>
-                <p id="export-text" class="meta" style="margin-top: 5px; font-size: 0.8rem;">Preparing export...</p>
-                <div id="export-log-container" style="display:none; margin-top: 20px; max-height: 200px; overflow-y: auto; background: #1a1d23; padding: 15px; border-radius: 8px; border: 1px solid #2c3440;">
-                    <h4 style="margin-top: 0; color: #9ab; font-size: 0.9rem; text-transform: uppercase;">Export Report</h4>
-                    <ul id="export-log-list" style="list-style: none; padding: 0; margin: 0; font-size: 0.85rem; color: #ccd6e0;"></ul>
+                <div class="input-group">
+                    <label for="edit-bio">Bio</label>
+                    <textarea
+                        id="edit-bio"
+                        placeholder="Tell the world about your taste..."
+                    ></textarea>
                 </div>
-            </div>
-            <hr style="background-color: #2c3440; height: 2px; border: none; margin:20px;">
-            <h4>Import Data</h4>
-            <p class="meta" style="margin-bottom: 15px;">Import your data from Letterboxd (diary.csv). We will match titles with our database.</p>
-            <p class="meta" style="margin-bottom: 15px;">Note: Importing for all media types beyond movies is coming soon.</p>
-            <div class="input-group">
-                <label>Select CSV File</label>
-                <input type="file" id="import-csv-input" accept=".csv">
-            </div>
-            <div class="input-group" style="flex-direction: row; align-items: center; gap: 10px; margin-top: 10px;">
-                <input type="checkbox" id="overwrite-toggle" style="width: auto;">
-                <label for="overwrite-toggle" style="margin: 0;">Overwrite existing entries with same date/rating</label>
-            </div>
-            <button id="start-import-btn" class="secondary-btn" style="margin-top: 10px;">Start Import</button>
-            <hr style="background-color: #2c3440; height: 2px; border: none; margin:20px;">
-            <h3>Advanced Data</h3>
-            <h4>Import Specific Data</h4>
-            <p class="meta" style="color: #ffb347; font-weight: bold; margin-bottom: 15px;">
-                ⚠️ IMPORTANT: You must import your "diary.csv" first before importing Reviews or Likes!
-            </p>
-
-            <div class="import-block" style="margin-bottom: 25px; padding-bottom: 15px; border-bottom: 1px solid #2c3440;">
-                <label>Import Watchlist (watchlist.csv)</label>
-                <input type="file" id="import-watchlist-input" accept=".csv" style="margin-top: 5px;">
-                <button data-import-type="watchlist" class="secondary-btn" style="margin-top: 10px;">Sync Watchlist</button>
-            </div>
-
-            <div class="import-block" style="margin-bottom: 25px; padding-bottom: 15px; border-bottom: 1px solid #2c3440;">
-                <label>Import Likes (films.csv)</label>
-                <input type="file" id="import-likes-input" accept=".csv" style="margin-top: 5px;">
-                <button data-import-type="likes" class="secondary-btn" style="margin-top: 10px;">Update Likes</button>
-            </div>
-
-            <div class="import-block" style="margin-bottom: 25px; padding-bottom: 15px; border-bottom: 1px solid #2c3440;">
-                <label>Import Extended Reviews (reviews.csv)</label>
-                <input type="file" id="import-reviews-input" accept=".csv" style="margin-top: 5px;">
-                <button data-import-type="reviews" class="secondary-btn" style="margin-top: 10px;">Update Reviews</button>
-            </div>
-
-            <div class="import-block" style="margin-bottom: 25px; padding-bottom: 15px; border-bottom: 1px solid #2c3440;">
-                <label>Import Custom List (listname.csv)</label>
-                <input type="file" id="import-list-input" accept=".csv" style="margin-top: 5px;">
-                <button data-import-type="list" class="secondary-btn" style="margin-top: 10px;">Sync List</button>
-            </div>
-
-            <div class="import-block" style="margin-bottom: 25px; padding-bottom: 15px; border-bottom: 1px solid #2c3440;">
-                <label>ListenBrainz Username</label>
-                <input type="text" id="listenbrainz-username-input" placeholder="Enter ListenBrainz Username" style="margin-top: 5px; margin-bottom: 10px;">
-                <p class="meta">Your ListenBrainz profile must be public to import listens.</p>
-                <label class="listenbrainz-visibility-toggle" style="display: flex; align-items: center; gap: 8px; margin: 0 0 10px;">
-                    <input type="checkbox" id="listenbrainz-show-profile" style="width: auto; margin: 0;">
-                    Show on Profile
-                </label>
-                
-                <div style="display: flex; gap: 10px; margin-bottom: 10px;">
-                    <div class="input-group" style="flex: 1;">
-                        <label>Import Type</label>
-                        <select id="listenbrainz-sync-type">
-                            <option value="top">Top Releases (All Time)</option>
-                            <option value="recent">Recent Listens</option>
-                        </select>
-                    </div>
-                    <div class="input-group" style="flex: 1;">
-                        <label>Amount to Fetch</label>
-                        <select id="listenbrainz-sync-limit">
-                            <option value="5">5</option>
-                            <option value="10">10</option>
-                            <option value="15">15</option>
-                            <option value="20">20</option>
-                            <option value="25">25</option>
-                            <option value="30">30</option>
-                            <option value="35">35</option>
-                            <option value="40">40</option>
-                            <option value="45">45</option>
-                            <option value="50">50</option>
-                        </select>
-                    </div>
+                <div class="input-group">
+                    <label for="edit-website">Website Link</label>
+                    <input type="url" id="edit-website" placeholder="https://letterboxd.com/user" />
                 </div>
-                
-                <button id="start-listenbrainz-sync-btn" class="secondary-btn">Import ListenBrainz</button>
-            </div>
 
-            <div id="bulk-log-modal" class="modal-overlay" style="display:none;">
-                <div class="auth-card" style="max-width: 600px; width: 90%; max-height: 80vh; display: flex; flex-direction: column;">
-                    <h2 style="margin-top: 0;">Rate Your Imports</h2>
-                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
-                        <p class="meta" style="margin: 0;">Select, rate, and like your imports.</p>
-                        <button id="bulk-toggle-all-btn" class="secondary-btn" style="padding: 5px 10px; font-size: 0.8rem;">Deselect All</button>
-                    </div>
-                    
-                    <div id="bulk-log-list" style="overflow-y: auto; flex-grow: 1; margin-bottom: 20px; padding-right: 10px;">
+                <div class="settings-subsection">
+                    <h4 class="settings-subheading">Social Media Usernames</h4>
+                    <div class="social-grid">
+                        <div class="input-group">
+                            <label for="edit-instagram">Instagram</label>
+                            <input type="text" id="edit-instagram" placeholder="username" />
                         </div>
+                        <div class="input-group">
+                            <label for="edit-snapchat">Snapchat</label>
+                            <input type="text" id="edit-snapchat" placeholder="username" />
+                        </div>
+                        <div class="input-group">
+                            <label for="edit-tiktok">TikTok</label>
+                            <input type="text" id="edit-tiktok" placeholder="username" />
+                        </div>
+                        <div class="input-group">
+                            <label for="edit-youtube">YouTube</label>
+                            <input
+                                type="text"
+                                id="edit-youtube"
+                                placeholder="channel alias (e.g. @mkbhd)"
+                            />
+                        </div>
+                        <div class="input-group">
+                            <label for="edit-github">GitHub</label>
+                            <input type="text" id="edit-github" placeholder="username" />
+                        </div>
+                        <div class="input-group">
+                            <label for="edit-reddit">Reddit</label>
+                            <input type="text" id="edit-reddit" placeholder="username" />
+                        </div>
+                        <div class="input-group">
+                            <label for="edit-goodreads">Goodreads</label>
+                            <input type="text" id="edit-goodreads" placeholder="username" />
+                        </div>
+                        <div class="input-group">
+                            <label for="edit-facebook">Facebook</label>
+                            <input type="text" id="edit-facebook" placeholder="username" />
+                        </div>
+                        <div class="input-group">
+                            <label for="edit-x">X</label>
+                            <input type="text" id="edit-x" placeholder="username" />
+                        </div>
+                        <div class="input-group">
+                            <label for="edit-pinterest">Pinterest</label>
+                            <input type="text" id="edit-pinterest" placeholder="username" />
+                        </div>
+                        <div class="input-group">
+                            <label for="edit-letterboxd">Letterboxd</label>
+                            <input type="text" id="edit-letterboxd" placeholder="username" />
+                        </div>
+                        <div class="input-group">
+                            <label for="edit-discord">Discord</label>
+                            <input type="text" id="edit-discord" placeholder="username" />
+                        </div>
+                        <div class="input-group">
+                            <label for="edit-apple-music">Apple Music</label>
+                            <input type="text" id="edit-apple-music" placeholder="profile name" />
+                        </div>
+                        <div class="input-group">
+                            <label for="edit-spotify">Spotify</label>
+                            <input type="text" id="edit-spotify" placeholder="username" />
+                        </div>
+                        <div class="input-group span-all">
+                            <label for="display-listenbrainz-username">ListenBrainz</label>
+                            <input type="text" id="display-listenbrainz-username" disabled />
+                            <p id="listenbrainz-profile-status" class="meta field-hint">
+                                Not shown on profile
+                            </p>
+                        </div>
+                    </div>
+                </div>
 
-                    <div style="display: flex; gap: 10px; justify-content: flex-end;">
-                        <button id="cancel-bulk-log" class="secondary-btn">Cancel</button>
-                        <button id="save-bulk-logs-btn" class="primary-btn">Save Selected to Diary</button>
+                <div class="input-group share-link-group">
+                    <label for="display-custom-link">Your Shareable Profile Link</label>
+                    <div class="share-link-row">
+                        <input
+                            type="text"
+                            id="display-custom-link"
+                            class="share-link-input"
+                            disabled
+                        />
+                        <button
+                            id="settings-share-btn"
+                            type="button"
+                            class="icon-btn settings-share-btn"
+                            title="Copy Profile Link"
+                            aria-label="Copy profile link"
+                        >
+                            🔗
+                        </button>
+                    </div>
+                </div>
+
+                <button id="save-profile-btn" type="button" class="primary-btn section-action">
+                    Update Profile
+                </button>
+            </section>
+
+            <section class="settings-card" aria-labelledby="appearance-heading">
+                <h3 id="appearance-heading">Appearance</h3>
+                <p class="meta">Choose how Catalogd looks on this device.</p>
+                <div class="theme-choice-row" role="group" aria-label="Theme">
+                    <button
+                        type="button"
+                        class="pill"
+                        data-theme-choice="system"
+                        aria-pressed="true"
+                    >
+                        System
+                    </button>
+                    <button
+                        type="button"
+                        class="pill"
+                        data-theme-choice="light"
+                        aria-pressed="false"
+                    >
+                        Light
+                    </button>
+                    <button
+                        type="button"
+                        class="pill"
+                        data-theme-choice="dark"
+                        aria-pressed="false"
+                    >
+                        Dark
+                    </button>
+                </div>
+            </section>
+
+            <section class="settings-card" aria-labelledby="favorites-heading">
+                <h3 id="favorites-heading">Favorites</h3>
+                <p class="meta">
+                    Select your top 5 for each category. Your #1 from each becomes your "Top 3 All".
+                </p>
+
+                <div class="input-group">
+                    <label for="fav-search-input">Search to add Favorite</label>
+                    <input
+                        type="text"
+                        id="fav-search-input"
+                        placeholder="Search movies, tv, books,..."
+                        autocomplete="off"
+                    />
+                    <div id="fav-search-results" class="search-results-dropdown"></div>
+                </div>
+
+                <div id="favorites-manager"></div>
+                <button id="save-favs-btn" type="button" class="primary-btn section-action">
+                    Save Favorites
+                </button>
+            </section>
+
+            <section class="settings-card" aria-labelledby="preferences-heading">
+                <h3 id="preferences-heading">Your Preferences</h3>
+                <p class="meta">
+                    Select your preferred platforms and languages. We'll use these to auto-filter
+                    your searches and recommendations.
+                </p>
+
+                <h4 class="settings-subheading">Services</h4>
+                <div class="input-group">
+                    <span class="field-label" id="streaming-label"
+                        >Streaming Providers (Movies/TV)</span
+                    >
+                    <div
+                        id="settings-streaming-container"
+                        class="pill-grid"
+                        role="group"
+                        aria-labelledby="streaming-label"
+                    >
+                        <p class="meta pill-grid-message">Loading providers...</p>
+                    </div>
+                </div>
+
+                <div class="input-group">
+                    <span class="field-label" id="buying-label"
+                        >Buying &amp; Renting Providers (Movies/TV)</span
+                    >
+                    <div
+                        id="settings-buying-container"
+                        class="pill-grid"
+                        role="group"
+                        aria-labelledby="buying-label"
+                    >
+                        <p class="meta pill-grid-message">Loading providers...</p>
+                    </div>
+                </div>
+
+                <div class="input-group">
+                    <span class="field-label" id="listening-label"
+                        >Listening Providers (Music)</span
+                    >
+                    <div
+                        id="settings-listening-container"
+                        class="pill-grid"
+                        role="group"
+                        aria-labelledby="listening-label"
+                    >
+                        <button
+                            type="button"
+                            class="pill"
+                            data-id="spotify"
+                            data-service-category="listening"
+                            aria-pressed="false"
+                        >
+                            Spotify
+                        </button>
+                        <button
+                            type="button"
+                            class="pill"
+                            data-id="applemusic"
+                            data-service-category="listening"
+                            aria-pressed="false"
+                        >
+                            Apple Music
+                        </button>
+                        <button
+                            type="button"
+                            class="pill"
+                            data-id="youtubemusic"
+                            data-service-category="listening"
+                            aria-pressed="false"
+                        >
+                            YouTube Music
+                        </button>
+                        <button
+                            type="button"
+                            class="pill"
+                            data-id="tidal"
+                            data-service-category="listening"
+                            aria-pressed="false"
+                        >
+                            Tidal
+                        </button>
+                        <button
+                            type="button"
+                            class="pill"
+                            data-id="amazonmusic"
+                            data-service-category="listening"
+                            aria-pressed="false"
+                        >
+                            Amazon Music
+                        </button>
+                    </div>
+                </div>
+
+                <h4 class="settings-subheading">Languages</h4>
+                <div class="input-group">
+                    <span class="field-label" id="languages-label">Preferred Languages</span>
+                    <div
+                        id="settings-languages-container"
+                        class="pill-grid"
+                        role="group"
+                        aria-labelledby="languages-label"
+                    >
+                        <p class="meta pill-grid-message">Loading languages...</p>
+                    </div>
+                </div>
+
+                <button id="save-services-btn" type="button" class="primary-btn section-action">
+                    Save Preferences
+                </button>
+            </section>
+
+            <section class="settings-card" aria-labelledby="privacy-heading">
+                <h3 id="privacy-heading">Privacy</h3>
+                <p class="meta">Control who can see your tracking activity on your profile.</p>
+
+                <div class="check-list">
+                    <label class="check-row" for="toggle-active-status">
+                        <input type="checkbox" id="toggle-active-status" />
+                        <span>Show Active Status (Watching/Reading)</span>
+                    </label>
+                    <label class="check-row" for="toggle-paused-status">
+                        <input type="checkbox" id="toggle-paused-status" />
+                        <span>Show Paused &amp; Dropped</span>
+                    </label>
+                    <label class="check-row" for="toggle-fandoms-status">
+                        <input type="checkbox" id="toggle-fandoms-status" />
+                        <span>Show Followed Fandoms</span>
+                    </label>
+                    <label class="check-row" for="toggle-characters-status">
+                        <input type="checkbox" id="toggle-characters-status" />
+                        <span>Show Tracked People</span>
+                    </label>
+                </div>
+
+                <button id="save-privacy-btn" type="button" class="primary-btn section-action">
+                    Save Privacy Settings
+                </button>
+            </section>
+
+            <section class="settings-card" aria-labelledby="security-heading">
+                <h3 id="security-heading">Security</h3>
+
+                <div class="input-group">
+                    <label for="current-email">Current Email</label>
+                    <input type="email" id="current-email" placeholder="you@example.com" disabled />
+                </div>
+                <div class="input-group">
+                    <label for="new-email">New Email</label>
+                    <input type="email" id="new-email" placeholder="new-email@example.com" />
+                </div>
+                <div class="input-group">
+                    <label for="change-email-password">Current Password</label>
+                    <input
+                        type="password"
+                        id="change-email-password"
+                        placeholder="Enter your current password"
+                        autocomplete="current-password"
+                    />
+                </div>
+                <button id="change-email-btn" type="button" class="secondary-btn compact-action">
+                    Change Email
+                </button>
+
+                <div class="input-group">
+                    <label for="new-password">New Password</label>
+                    <input
+                        type="password"
+                        id="new-password"
+                        placeholder="Min 6 characters"
+                        autocomplete="new-password"
+                    />
+                </div>
+                <div class="input-group">
+                    <label for="confirm-new-password">Confirm New Password</label>
+                    <input
+                        type="password"
+                        id="confirm-new-password"
+                        placeholder="Repeat password"
+                        autocomplete="new-password"
+                    />
+                </div>
+                <button id="change-password-btn" type="button" class="secondary-btn compact-action">
+                    Change Password
+                </button>
+            </section>
+
+            <section class="settings-card" aria-labelledby="data-heading">
+                <h3 id="data-heading">Data</h3>
+                <h4 class="settings-subheading">Full Account Export</h4>
+                <p class="meta">
+                    Download a complete backup of your account, including all media logs, favorites,
+                    and settings.
+                </p>
+                <p class="meta">
+                    Note: Whether you have liked a media item or not will NOT be included in the
+                    export due to not supported on some 3rd party platforms.
+                </p>
+
+                <div class="input-group">
+                    <label for="export-range-select">Export Range</label>
+                    <select id="export-range-select">
+                        <option value="all">ALL TIME</option>
+                        <option value="range">Date Range</option>
+                    </select>
+                </div>
+
+                <div id="date-range-inputs" class="export-date-container">
+                    <div class="input-group">
+                        <label for="export-start-date">Start Date</label>
+                        <input type="date" id="export-start-date" />
+                    </div>
+                    <div class="input-group">
+                        <label for="export-end-date">End Date</label>
+                        <input type="date" id="export-end-date" />
+                    </div>
+                </div>
+
+                <div class="input-group">
+                    <span class="field-label" id="export-type-label">Export Types</span>
+                    <div
+                        id="export-type-options"
+                        class="export-types-grid"
+                        role="group"
+                        aria-labelledby="export-type-label"
+                    >
+                        <label class="check-row export-type-option" for="export-type-movie">
+                            <input
+                                type="checkbox"
+                                id="export-type-movie"
+                                class="export-type-checkbox"
+                                value="movie"
+                                checked
+                            />
+                            <span>Movies</span>
+                        </label>
+                        <label class="check-row export-type-option" for="export-type-tv">
+                            <input
+                                type="checkbox"
+                                id="export-type-tv"
+                                class="export-type-checkbox"
+                                value="tv"
+                                checked
+                            />
+                            <span>TV Shows</span>
+                        </label>
+                        <label class="check-row export-type-option" for="export-type-anime">
+                            <input
+                                type="checkbox"
+                                id="export-type-anime"
+                                class="export-type-checkbox"
+                                value="anime"
+                                checked
+                            />
+                            <span>Anime</span>
+                        </label>
+                        <label class="check-row export-type-option" for="export-type-book">
+                            <input
+                                type="checkbox"
+                                id="export-type-book"
+                                class="export-type-checkbox"
+                                value="book"
+                                checked
+                            />
+                            <span>Books</span>
+                        </label>
+                        <label class="check-row export-type-option" for="export-type-album">
+                            <input
+                                type="checkbox"
+                                id="export-type-album"
+                                class="export-type-checkbox"
+                                value="album"
+                                checked
+                            />
+                            <span>Music</span>
+                        </label>
+                        <label class="check-row export-type-option" for="export-type-youtube">
+                            <input
+                                type="checkbox"
+                                id="export-type-youtube"
+                                class="export-type-checkbox"
+                                value="youtube"
+                                checked
+                            />
+                            <span>YouTube</span>
+                        </label>
+                    </div>
+                    <button
+                        id="select-all-export-types"
+                        type="button"
+                        class="secondary-btn compact-action"
+                        aria-pressed="true"
+                    >
+                        Deselect All
+                    </button>
+                </div>
+
+                <button id="start-export-btn" type="button" class="primary-btn section-action">
+                    Download Full Account ZIP
+                </button>
+
+                <div id="export-status" class="settings-status">
+                    <div class="progress-track">
+                        <div id="export-progress-bar" class="progress-fill success-fill"></div>
+                    </div>
+                    <p id="export-text" class="meta progress-text">Preparing export...</p>
+                    <div id="export-log-container" class="log-report">
+                        <h4 class="log-report-title">Export Report</h4>
+                        <ul id="export-log-list" class="log-report-list"></ul>
+                    </div>
+                </div>
+
+                <hr class="settings-divider" />
+                <h4 class="settings-subheading">Import Data</h4>
+                <p class="meta">
+                    Import your data from Letterboxd (diary.csv). We will match titles with our
+                    database.
+                </p>
+                <p class="meta">
+                    Note: Importing for all media types beyond movies is coming soon.
+                </p>
+                <div class="input-group">
+                    <label for="import-csv-input">Select CSV File</label>
+                    <input type="file" id="import-csv-input" class="file-input" accept=".csv" />
+                </div>
+                <label class="check-row" for="overwrite-toggle">
+                    <input type="checkbox" id="overwrite-toggle" />
+                    <span>Overwrite existing entries with same date/rating</span>
+                </label>
+                <button id="start-import-btn" type="button" class="secondary-btn compact-action">
+                    Start Import
+                </button>
+
+                <hr class="settings-divider" />
+                <h3 class="settings-subsection-title">Advanced Data</h3>
+                <h4 class="settings-subheading">Import Specific Data</h4>
+                <p class="meta warning-note">
+                    ⚠️ IMPORTANT: You must import your "diary.csv" first before importing Reviews or
+                    Likes!
+                </p>
+
+                <div class="import-block">
+                    <label for="import-watchlist-input">Import Watchlist (watchlist.csv)</label>
+                    <input
+                        type="file"
+                        id="import-watchlist-input"
+                        class="file-input"
+                        accept=".csv"
+                    />
+                    <button
+                        type="button"
+                        class="secondary-btn compact-action"
+                        data-import-type="watchlist"
+                    >
+                        Sync Watchlist
+                    </button>
+                </div>
+
+                <div class="import-block">
+                    <label for="import-likes-input">Import Likes (films.csv)</label>
+                    <input type="file" id="import-likes-input" class="file-input" accept=".csv" />
+                    <button
+                        type="button"
+                        class="secondary-btn compact-action"
+                        data-import-type="likes"
+                    >
+                        Update Likes
+                    </button>
+                </div>
+
+                <div class="import-block">
+                    <label for="import-reviews-input">Import Extended Reviews (reviews.csv)</label>
+                    <input type="file" id="import-reviews-input" class="file-input" accept=".csv" />
+                    <button
+                        type="button"
+                        class="secondary-btn compact-action"
+                        data-import-type="reviews"
+                    >
+                        Update Reviews
+                    </button>
+                </div>
+
+                <div class="import-block">
+                    <label for="import-list-input">Import Custom List (listname.csv)</label>
+                    <input type="file" id="import-list-input" class="file-input" accept=".csv" />
+                    <button
+                        type="button"
+                        class="secondary-btn compact-action"
+                        data-import-type="list"
+                    >
+                        Sync List
+                    </button>
+                </div>
+
+                <div class="import-block import-block-last">
+                    <label for="listenbrainz-username-input">ListenBrainz Username</label>
+                    <input
+                        type="text"
+                        id="listenbrainz-username-input"
+                        placeholder="Enter ListenBrainz Username"
+                        class="import-input"
+                    />
+                    <p class="meta">Your ListenBrainz profile must be public to import listens.</p>
+                    <label class="check-row" for="listenbrainz-show-profile">
+                        <input type="checkbox" id="listenbrainz-show-profile" />
+                        <span>Show on Profile</span>
+                    </label>
+
+                    <div class="select-row">
+                        <div class="input-group">
+                            <label for="listenbrainz-sync-type">Import Type</label>
+                            <select id="listenbrainz-sync-type">
+                                <option value="top">Top Releases (All Time)</option>
+                                <option value="recent">Recent Listens</option>
+                            </select>
+                        </div>
+                        <div class="input-group">
+                            <label for="listenbrainz-sync-limit">Amount to Fetch</label>
+                            <select id="listenbrainz-sync-limit">
+                                <option value="5">5</option>
+                                <option value="10">10</option>
+                                <option value="15">15</option>
+                                <option value="20">20</option>
+                                <option value="25">25</option>
+                                <option value="30">30</option>
+                                <option value="35">35</option>
+                                <option value="40">40</option>
+                                <option value="45">45</option>
+                                <option value="50">50</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <button
+                        id="start-listenbrainz-sync-btn"
+                        type="button"
+                        class="secondary-btn compact-action"
+                    >
+                        Import ListenBrainz
+                    </button>
+                </div>
+
+                <div id="import-status" class="settings-status">
+                    <div class="progress-track">
+                        <div id="import-progress-bar" class="progress-fill"></div>
+                    </div>
+                    <p id="import-text" class="meta progress-text">Ready to import...</p>
+                    <div id="import-log-container" class="log-report">
+                        <h4 class="log-report-title">Import Report</h4>
+                        <ul id="import-log-list" class="log-report-list"></ul>
+                    </div>
+                </div>
+            </section>
+
+            <section class="settings-card danger-zone" aria-labelledby="danger-heading">
+                <h3 id="danger-heading">Danger Zone</h3>
+                <p>Once you delete your account, there is no going back. Please be certain.</p>
+                <div class="input-group">
+                    <label class="visually-hidden" for="delete-confirm-password"
+                        >Current password</label
+                    >
+                    <input
+                        type="password"
+                        id="delete-confirm-password"
+                        placeholder="Enter current password to confirm"
+                        autocomplete="current-password"
+                    />
+                </div>
+                <button id="final-delete-btn" type="button" class="danger-btn">
+                    Delete Account
+                </button>
+            </section>
+
+            <div
+                id="bulk-log-modal"
+                class="modal-overlay"
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="bulk-log-title"
+            >
+                <div class="auth-card settings-modal-card">
+                    <h2 id="bulk-log-title">Rate Your Imports</h2>
+                    <div class="bulk-modal-head">
+                        <p class="meta">Select, rate, and like your imports.</p>
+                        <button
+                            id="bulk-toggle-all-btn"
+                            type="button"
+                            class="secondary-btn compact-action"
+                        >
+                            Deselect All
+                        </button>
+                    </div>
+
+                    <div id="bulk-log-list"></div>
+
+                    <div class="bulk-modal-actions">
+                        <button id="cancel-bulk-log" type="button" class="secondary-btn">
+                            Cancel
+                        </button>
+                        <button id="save-bulk-logs-btn" type="button" class="primary-btn">
+                            Save Selected to Diary
+                        </button>
                     </div>
                 </div>
             </div>
-
-            <div id="import-status" style="display:none; margin-top: 15px;">
-                <div style="background: #2c3440; height: 10px; border-radius: 5px; overflow: hidden;">
-                    <div id="import-progress-bar" style="width: 0%; height: 100%; background: var(--accent); transition: width 0.3s;"></div>
-                </div>
-                <p id="import-text" class="meta" style="margin-top: 5px; font-size: 0.8rem;">Ready to import...</p>
-                <div id="import-log-container" style="display:none; margin-top: 20px; max-height: 200px; overflow-y: auto; background: #1a1d23; padding: 15px; border-radius: 8px; border: 1px solid #2c3440;">
-                    <h4 style="margin-top: 0; color: #9ab; font-size: 0.9rem; text-transform: uppercase;">Import Report</h4>
-                    <ul id="import-log-list" style="list-style: none; padding: 0; margin: 0; font-size: 0.85rem; color: #ccd6e0;"></ul>
-                </div>
-            </div>
-        </section>
-        <section class="settings-card danger-zone">
-            <h3>Danger Zone</h3>
-            <p>Once you delete your account, there is no going back. Please be certain.</p>
-            <div class="input-group">
-                <input type="password" id="delete-confirm-password" placeholder="Enter current password to confirm">
-            </div>
-            <button id="final-delete-btn" class="danger-btn">Delete Account</button>
-        </section>
-    </main>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.3.2/papaparse.min.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-    <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.0/Sortable.min.js"></script>
-    <script type="module" src="js/settings.js"></script>
-    <script type="module" src="js/components/AppHeader.js"></script>
-</body>
+        </main>
+        <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.3.2/papaparse.min.js"></script>
+        <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+        <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+        <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.0/Sortable.min.js"></script>
+        <script type="module" src="js/settings.js"></script>
+        <script type="module" src="js/components/AppHeader.js"></script>
+    </body>
 </html>

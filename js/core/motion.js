@@ -406,7 +406,7 @@ export function createDialog(overlay, options = {}) {
         } else {
             returnTarget = null;
         }
-        const result = openModal(overlay, returnTarget);
+        const result = openModal(overlay, returnTarget, { display: options.display });
         focusInitial();
         return result;
     }

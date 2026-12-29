@@ -1,166 +1,265 @@
-/* 1. Import general styles from profile */
-@import url('profile.css');
+/* Profile layout is shared; the page rules below override it where needed. */
+@import url("profile.css");
 
-/* 2. Global Body & Container Fixes */
-body {
-    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-    background-color: var(--bg);
-}
+/* =========================================
+   WATCHLIST PAGE
+   ========================================= */
 
 .profile-container {
-    /* Set a max-width and use 'auto' for horizontal margins to center it perfectly */
-    max-width: 1100px; 
-    margin: 60px auto; 
-    padding: 0 40px;
+    width: 100%;
+    max-width: var(--page-max);
+    margin: var(--space-md) auto var(--space-lg);
+    padding: 0 var(--page-gutter);
     box-sizing: border-box;
 }
 
-/* 3. Watchlist Specific Typography */
 .profile-container h1 {
-    font-size: 2.8rem; /* Slightly larger for that bold look */
-    font-weight: 800;
-    margin-bottom: 5px;
-    letter-spacing: -1.5px;
+    margin: 0 0 var(--space-3xs);
     color: var(--text);
+    font-size: clamp(2rem, 4vw, 2.75rem);
+    font-weight: 800;
+    line-height: 1.1;
+    letter-spacing: var(--tracking-tight);
     text-align: left;
+    overflow-wrap: anywhere;
+}
+
+.watchlist-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: var(--space-sm);
+    width: 100%;
+    margin-bottom: var(--space-md);
+    padding-bottom: var(--space-sm);
+    border-bottom: 1px solid var(--border-soft);
 }
 
 #watchlist-subtitle {
-    margin-bottom: 30px;
-    font-size: 1.1rem;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    color: var(--text-muted);
+    font-size: var(--text-base);
     font-weight: 400;
-    color: #9ab;
-    border-bottom: 1px solid #2c3440;
-    padding-bottom: 25px;
-    width: 100%; /* Reset to full width of the container */
+    line-height: 1.4;
+    overflow-wrap: anywhere;
 }
 
-/* 4. Grid Layout Alignment */
+.watchlist-header .filter-nav {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    align-items: center;
+    gap: var(--space-2xs);
+    margin: 0;
+}
+
+.watchlist-header .filter-btn {
+    min-height: 44px;
+    padding: 10px 18px;
+    border-radius: var(--radius-pill);
+    transition:
+        background-color var(--dur-hover) var(--ease-out),
+        border-color var(--dur-hover) var(--ease-out),
+        color var(--dur-hover) var(--ease-out),
+        box-shadow var(--dur-hover) var(--ease-out);
+}
+
+.watchlist-header .filter-btn:hover:not(.active, :disabled) {
+    background: var(--hover-tint);
+    color: var(--text);
+}
+
+/* =========================================
+   WATCHLIST GRID AND CARDS
+   ========================================= */
+
 #watchlist-grid {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(155px, 1fr));
-    gap: 25px;
-    margin-top: 20px;
+    gap: var(--space-grid);
+    margin-top: 0;
 }
 
-/* 5. Card Polish */
-.media-card .title {
-    font-size: 0.9rem;
-    font-weight: 600;
-    color: #fff;
-    margin-top: 12px;
-    display: block;
-}
-
-/* Update these rules in stylingWatchlist.css */
-
-.media-card {
-    position: relative;
-    border-radius: 12px; /* Matches index page */
-    overflow: hidden;    /* Clips image corners to 12px */
-    border: 1px solid transparent; /* Placeholder for the hover border */
-    transition: transform 0.2s ease, border-color 0.2s; /* Matches index timing */
-    background: var(--card);
-}
-
-.media-card:hover {
-    transform: translateY(-5px); /* Matches index animation */
-    box-shadow: 0 10px 20px rgba(0, 224, 84, 0.1);
-}
-
-.media-card img {
-    width: 100%;
-    display: block;
-    aspect-ratio: 2/3;
-    object-fit: cover;
-    border-radius: 0; /* Let the parent .media-card handle the rounding */
-    border: none;     /* Removed to prevent clipping issues */
-    transition: none; /* Let the parent handle the transition */
-}   
-
-/* Remove this specific rule if it exists to avoid conflicts */
-.media-card:hover img {
-    border-color: transparent; 
-}
-
-.filter-nav {
+#watchlist-grid .media-card {
     display: flex;
-    gap: 10px;
-    margin-right: 0;
+    flex-direction: column;
+    min-width: 0;
+    color: var(--text);
+    text-decoration: none;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--border-soft);
+    background: var(--card);
+    box-shadow: var(--shadow-1);
+}
+
+@media (hover: hover) {
+    #watchlist-grid .media-card:hover {
+        transform: translateY(-2px);
+        border-color: var(--text-accent);
+        box-shadow: 0 10px 24px var(--accent-glow);
+    }
+}
+
+#watchlist-grid .poster-wrapper {
+    position: relative;
+    overflow: hidden;
+    background: var(--media-fallback);
+}
+
+#watchlist-grid .poster-wrapper.is-missing {
+    aspect-ratio: 2 / 3;
+}
+
+#watchlist-grid .media-card[data-type="book"] .poster-wrapper.is-missing {
+    aspect-ratio: 305 / 500;
+}
+
+#watchlist-grid .media-card[data-type="album"] .poster-wrapper.is-missing {
+    aspect-ratio: 1 / 1;
+}
+
+#watchlist-grid .media-card[data-type="youtube"] .poster-wrapper.is-missing {
+    aspect-ratio: 480 / 360;
+}
+
+#watchlist-grid .media-card img {
+    display: block;
+    width: 100%;
+    height: auto;
+    border-radius: 0;
+}
+
+#watchlist-grid .media-info {
+    flex-grow: 1;
+    padding: var(--space-sm);
+    background: linear-gradient(to top, var(--surface-inset), transparent);
+}
+
+#watchlist-grid .media-card .title {
+    display: block;
+    min-height: 0;
+    margin: 0;
+    color: var(--text);
+    font-size: var(--text-sm);
+    font-weight: 600;
+    line-height: 1.35;
+    white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
+    overflow-wrap: anywhere;
+    -webkit-line-clamp: unset;
+}
+
+/* =========================================
+   PAGINATION
+   ========================================= */
+
+#watchlist-pagination {
+    display: flex;
+    justify-content: center;
+    align-items: center;
     flex-wrap: wrap;
+    gap: var(--space-sm);
+    margin: var(--space-lg) 0 var(--space-md);
 }
 
-/* Ensure the header container aligns with your 15% margin-left */
-.profile-container > div:first-of-type {
-    width: 100%; /* Reset to full width */
-    max-width: 100%; 
-    border-bottom: 1px solid #2c3440;
-    padding-bottom: 20px;
-    margin-bottom: 30px;
+#watchlist-pagination .watchlist-page-status {
+    margin: 0;
+    color: var(--text-muted);
+    font-size: var(--text-sm);
+    font-weight: 600;
 }
 
-/* Hover effect for buttons to match the Catalogd theme */
-.filter-btn {
-    transition: all 0.2s ease;
-}
-
-.filter-btn:hover:not(.active) {
-    background: rgba(255, 255, 255, 0.1);
-    color: #fff;
-}
-
-/* --- Watchlist Pagination Button Styling --- */
 #watchlist-pagination .secondary-btn {
-    transition: all 0.3s ease;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 44px;
+    padding: 10px 22px;
+    transition:
+        background-color var(--dur-hover) var(--ease-out),
+        border-color var(--dur-hover) var(--ease-out),
+        color var(--dur-hover) var(--ease-out),
+        box-shadow var(--dur-hover) var(--ease-out),
+        transform var(--dur-hover) var(--ease-out);
 }
 
-#watchlist-pagination .secondary-btn:not([disabled]):hover {
-    background-color: rgba(0, 224, 84, 0.1); 
-    color: var(--accent);                    
-    border-color: var(--accent);             
-    transform: translateY(-2px);             
-    box-shadow: 0 4px 10px rgba(0, 224, 84, 0.15); 
+#watchlist-pagination .secondary-btn:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
 }
 
-/* --- WATCHLIST MOBILE RESPONSIVENESS (< 768px) --- */
-@media (max-width: 768px) {
+#watchlist-pagination .secondary-btn:not(:disabled):hover {
+    background: var(--surface-2);
+    color: var(--text);
+    border-color: var(--text-accent);
+    transform: translateY(-2px);
+    box-shadow: 0 10px 24px var(--accent-glow);
+}
+
+/* Context button injected into the shared header for other users' watchlists. */
+#context-profile-btn {
+    margin-right: var(--space-2xs);
+}
+
+/* =========================================
+   MOBILE
+   ========================================= */
+
+@media (width <= 768px) {
     .profile-container {
-        padding: 0 20px;
+        margin: var(--space-sm) auto var(--space-lg);
+        padding: 0 var(--page-gutter);
     }
 
     .profile-container h1 {
         text-align: center;
-        font-size: 2.2rem;
     }
 
-    /* Target the header wrapper directly */
-    .profile-container > div:nth-of-type(1) {
+    .watchlist-header {
         flex-direction: column;
+        justify-content: center;
+        gap: var(--space-sm);
         text-align: center;
-        gap: 15px;
     }
 
     #watchlist-subtitle {
         text-align: center;
-        border-bottom: none;
-        padding-bottom: 0;
-        margin-bottom: 10px;
     }
 
-    .filter-nav {
-        flex-wrap: wrap;
+    .watchlist-header .filter-nav {
         justify-content: center;
+        width: 100%;
     }
-    .filter-btn {
-        flex: 1 1 30%;
+
+    .watchlist-header .filter-btn {
+        flex: 0 1 auto;
+        max-width: 100%;
+        padding: 10px 14px;
         text-align: center;
-        padding: 10px;
-        font-size: 0.9rem;
+        font-size: var(--text-sm);
     }
 
     #watchlist-grid {
-        /* Force 4 columns on mobile instead of 2 */
-        grid-template-columns: repeat(4, 1fr) !important; 
-        gap: 10px !important; /* Slightly reduce gap to ensure 4 cards fit cleanly */
+        grid-template-columns: repeat(auto-fill, minmax(min(140px, calc(50% - 5px)), 1fr));
+        gap: var(--space-2xs);
+    }
+
+    #watchlist-grid .media-info {
+        padding: var(--space-2xs);
+    }
+}
+
+/* =========================================
+   REDUCED MOTION
+   ========================================= */
+
+@media (prefers-reduced-motion: reduce) {
+    #watchlist-grid .media-card:hover,
+    #watchlist-pagination .secondary-btn:not(:disabled):hover {
+        transform: none;
     }
 }

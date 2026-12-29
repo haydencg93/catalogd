@@ -17,6 +17,7 @@ import {
     MAX_FAVORITES_PER_CATEGORY,
 } from "./core/media.js";
 import { slugify } from "./core/utils.js";
+import { createDialog } from "./core/motion.js";
 import {
     buildYoutubeFallbackData,
     getLogScopeLabel,
@@ -35,6 +36,17 @@ let fullCastData = [];
 let fullCrewData = [];
 let directorData = null;
 let allLogsData = [];
+
+// One shared dialog controller per overlay: focus trap, Escape, scrim close, focus return.
+const detailsDialogs = new Map();
+
+function getDetailsDialog(id, options = {}) {
+    if (!detailsDialogs.has(id)) {
+        const overlay = document.getElementById(id);
+        detailsDialogs.set(id, overlay ? createDialog(overlay, options) : null);
+    }
+    return detailsDialogs.get(id);
+}
 
 // Get parameters
 const params = new URLSearchParams(window.location.search);
@@ -113,9 +125,7 @@ async function initDetails() {
                 data = {
                     title: res.title || "Unknown YouTube video",
                     overview: `A video by ${res.author_name || "Unknown Channel"}.\n\n(Note: Durations and descriptions are not provided by this API. Please input your watch time manually when logging!)`,
-                    poster_path:
-                        res.thumbnail_url ||
-                        "https://placehold.co/500x750/1b2228/ff0000?text=YouTube",
+                    poster_path: res.thumbnail_url || detailsImageFallback,
                     meta: "YouTube Video",
                     author_name: res.author_name || "Unknown Channel",
                     isUnavailable: false,
@@ -138,7 +148,7 @@ async function initDetails() {
             const albumData = res.album;
 
             // 1. Determine the image first
-            let img = "https://placehold.co/500x750/1b2228/9ab?text=No+Cover";
+            let img = detailsImageFallback;
             if (albumData.image && albumData.image.length > 3 && albumData.image[3]["#text"]) {
                 img = albumData.image[3]["#text"];
             }
@@ -220,7 +230,7 @@ async function initDetails() {
                 if (edWithPages) pageCount = edWithPages.number_of_pages;
             }
 
-            let coverImg = "https://via.placeholder.com/500x750/1b2228/9ab?text=No+Cover";
+            let coverImg = detailsImageFallback;
             if (res.covers && res.covers.length > 0) {
                 coverImg = `https://covers.openlibrary.org/b/id/${res.covers[0]}-L.jpg`;
             }
@@ -384,23 +394,19 @@ async function initDetails() {
 
             // Only render if there are languages to show (either preferred or hidden)
             if (displayedLangs.length > 0 || hiddenCount > 0) {
-                const pillStyle = `background: rgba(255,255,255,0.05); border: 1px solid #2c3440; color: #ccd6e0; padding: 4px 10px; border-radius: 8px; font-size: 0.8rem; cursor: default; transition: all 0.2s ease; display: inline-block;`;
-                const hoverEvents = "";
-
                 let transHtmlContent = displayedLangs
-                    .map((lang) => `<span style="${pillStyle}" ${hoverEvents}>${lang}</span>`)
+                    .map((lang) => `<span class="translation-pill">${lang}</span>`)
                     .join("");
 
                 // Add the "+X more" clickable button if there are translations outside their preferences
                 if (hiddenCount > 0) {
-                    const btnStyle = `background: rgba(255,255,255,0.05); border: 1px dashed #2c3440; color: #ccd6e0; padding: 4px 10px; border-radius: 8px; font-size: 0.8rem; cursor: pointer; transition: all 0.2s ease; display: inline-block;`;
-                    transHtmlContent += `<button data-expand-translations style="${btnStyle}" ${hoverEvents}>+${hiddenCount} more</button>`;
+                    transHtmlContent += `<button type="button" class="translation-more" data-expand-translations>+${hiddenCount} more</button>`;
                 }
 
                 const transHtml = `
-                <div id="translations-section" class="history-section" style="margin-top: 20px;">
+                <div id="translations-section" class="history-section">
                     <h4>Translations</h4>
-                    <div id="translations-container" style="display: flex; flex-wrap: wrap; gap: 8px;">
+                    <div id="translations-container">
                         ${transHtmlContent}
                     </div>
                 </div>`;
@@ -424,12 +430,12 @@ async function initDetails() {
 
             if (isUnavailable) {
                 document.getElementById("poster-area").innerHTML = `
-                    <div style="position: relative; width: 100%; border-radius: 12px; overflow: hidden; box-shadow: 0 20px 40px rgba(0,0,0,0.6); background: #14181c;">
-                        <img src="${data.poster_path}" alt="${data.title}" style="display: block; width: 100%; height: auto; filter: grayscale(0.2) brightness(0.7);">
-                        <div style="position: absolute; inset: 0; display: flex; align-items: flex-end; justify-content: center; padding: 24px; background: linear-gradient(180deg, rgba(8,10,12,0.15), rgba(8,10,12,0.9)); text-align: center;">
+                    <div class="youtube-unavailable">
+                        <img src="${data.poster_path}" alt="${data.title}" class="youtube-poster">
+                        <div class="youtube-overlay">
                             <div>
-                                <div style="font-size: 1.1rem; font-weight: 700; margin-bottom: 6px;">Video Unavailable</div>
-                                <div style="font-size: 0.82rem; color: #cfd8e3; opacity: 0.9;">This YouTube item may be private, deleted, or restricted.</div>
+                                <div class="youtube-unavailable-title">Video Unavailable</div>
+                                <div class="youtube-unavailable-detail">This YouTube item may be private, deleted, or restricted.</div>
                             </div>
                         </div>
                     </div>
@@ -437,9 +443,9 @@ async function initDetails() {
             } else {
                 // Replace static poster with a responsive 16:9 playable iframe
                 document.getElementById("poster-area").innerHTML = `
-                    <div style="position: relative; width: 100%; padding-bottom: 56.25%; border-radius: 12px; overflow: hidden; box-shadow: 0 20px 40px rgba(0,0,0,0.6);">
+                    <div class="youtube-frame">
                         <iframe 
-                            style="position: absolute; top: 0; left: 0; width: 100%; height: 100%; border: none;" 
+                            class="youtube-embed"
                             src="https://www.youtube.com/embed/${id}" 
                             title="${data.title}" 
                             allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" 
@@ -457,8 +463,8 @@ async function initDetails() {
                 document.getElementById("providers-list").innerHTML = `
                     <div class="provider-group">
                         <div class="provider-icons">
-                            <a href="https://www.youtube.com/watch?v=${encodeURIComponent(id || "")}" target="_blank" style="text-decoration: none; display: inline-block;">
-                                <img src="https://www.youtube.com/s/desktop/40cd5ddc/img/favicon_144x144.png" class="provider-logo" style="width: 60px; object-fit: contain; background: transparent; border: none; transition: transform 0.2s;" title="Open in YouTube">
+                            <a href="https://www.youtube.com/watch?v=${encodeURIComponent(id || "")}" target="_blank" class="provider-link">
+                                <img src="https://www.youtube.com/s/desktop/40cd5ddc/img/favicon_144x144.png" class="provider-logo provider-logo--lg" title="Open in YouTube">
                             </a>
                         </div>
                     </div>
@@ -470,7 +476,7 @@ async function initDetails() {
             if (castSection) {
                 castSection.style.display = "block";
                 castSection.querySelector("h3").textContent = "Channel";
-                const channelAvatar = `https://ui-avatars.com/api/?name=${encodeURIComponent(data.author_name || "Y T")}&background=1b2228&color=ff0000&size=185`;
+                const channelAvatar = `https://ui-avatars.com/api/?name=${encodeURIComponent(data.author_name || "Y T")}&background=3f35eb&color=ffffff&size=185`;
 
                 document.getElementById("cast-list").innerHTML = `
                     <div class="cast-card">
@@ -516,12 +522,12 @@ async function initDetails() {
                             durationStr = `${mins}:${secs}`;
                         }
                         return `
-                    <div style="display: flex; justify-content: space-between; padding: 12px 15px; border-bottom: 1px solid #2c3440; align-items: center; transition: background 0.2s;">
-                        <div style="display: flex; gap: 15px; align-items: center;">
-                            <span style="color: #9ab; font-size: 0.9rem; width: 20px; text-align: right;">${index + 1}</span>
-                            <span style="font-weight: bold;">${track.name}</span>
+                    <div class="track-row">
+                        <div class="track-main">
+                            <span class="track-index">${index + 1}</span>
+                            <span class="track-name">${track.name}</span>
                         </div>
-                        <span style="color: #9ab; font-size: 0.85rem;">${durationStr}</span>
+                        <span class="track-duration">${durationStr}</span>
                     </div>`;
                     })
                     .join("");
@@ -529,7 +535,7 @@ async function initDetails() {
                 // Drop the tracklist into the episode grid but force it to span full width
                 episodeList.style.display = "block";
                 episodeList.innerHTML = `
-                    <div style="background: #14181c; border-radius: 12px; border: 1px solid #2c3440; overflow: hidden; margin-top: 10px; grid-column: 1 / -1;">
+                    <div class="tracklist-card">
                         ${trackHtml}
                     </div>
                 `;
@@ -544,10 +550,10 @@ async function initDetails() {
                 castSection.querySelector("h3").textContent = "Artist";
 
                 // Generate a profile picture for the artist
-                const artistAvatar = `https://ui-avatars.com/api/?name=${encodeURIComponent(data.artistName)}&background=1b2228&color=9ab&size=512`;
+                const artistAvatar = `https://ui-avatars.com/api/?name=${encodeURIComponent(data.artistName)}&background=3f35eb&color=ffffff&size=512`;
 
                 castList.innerHTML = `
-                    <div class="cast-card" data-details-route="cast.html?artist=${encodeURIComponent(data.artistName)}" style="cursor: pointer;">
+                    <div class="cast-card" tabindex="0" role="link" data-details-route="cast.html?artist=${encodeURIComponent(data.artistName)}">
                         <img src="${artistAvatar}" alt="${data.artistName}">
                         <div class="cast-info">
                             <span class="cast-name">${data.artistName}</span>
@@ -558,8 +564,7 @@ async function initDetails() {
             }
         } else {
             // Standard poster logic for movies/tv/books
-            const finalPoster =
-                globalData.poster_path || "https://placehold.co/500x750/1b2228/9ab?text=No+Cover";
+            const finalPoster = globalData.poster_path || detailsImageFallback;
             document.getElementById("poster-area").innerHTML =
                 `<img src="${finalPoster}" alt="poster" data-type="${type}">`;
         }
@@ -638,28 +643,13 @@ async function initDetails() {
 
                 if (hasFiller) {
                     html += `
-                        <button
-                            id="view-filler-btn"
-                            class="primary-btn"
-                            style="
-                                background: #ff9800;
-                                width: 100%;
-                                margin-bottom: 10px;
-                                padding: 10px 20px;
-                            "
-                        >
+                        <button type="button" id="view-filler-btn" class="primary-btn">
                             View Filler Episodes
                         </button>
                     `;
                 } else {
                     html += `
-                        <p
-                            class="meta"
-                            style="
-                                margin-top: 0;
-                                margin-bottom: 15px;
-                            "
-                        >
+                        <p class="meta filler-status-note">
                             Filler list data not found.
                         </p>
                     `;
@@ -674,14 +664,7 @@ async function initDetails() {
 
                 if (sourceStatus) {
                     html += `
-                        <div
-                            class="meta"
-                            style="
-                                font-size: 0.85rem;
-                                margin-bottom: 10px;
-                                line-height: 1.5;
-                            "
-                        >
+                        <div class="meta filler-status-note">
                             Status:
                             ${escapeFillerHtml(sourceStatus)}
                         </div>
@@ -704,17 +687,7 @@ async function initDetails() {
 
                 if (hasSourceFailure) {
                     html += `
-                        <button
-                            id="help-scraper-btn"
-                            class="primary-btn"
-                            style="
-                                width: 100%;
-                                border-color: #ff9800;
-                                color: #14181c;
-                                background: #ff9800;
-                                margin-bottom: 10px;
-                            "
-                        >
+                        <button type="button" id="help-scraper-btn" class="primary-btn">
                             Help the Scraper
                         </button>
                     `;
@@ -722,13 +695,7 @@ async function initDetails() {
 
                 if (isPending) {
                     html += `
-                        <div
-                            class="meta"
-                            style="
-                                font-size: 0.85rem;
-                                color: #ff9800;
-                            "
-                        >
+                        <div class="filler-pending">
                             List request pending... check back soon!
                         </div>
                     `;
@@ -738,15 +705,7 @@ async function initDetails() {
                         : "Request Filler List";
 
                     html += `
-                        <button
-                            id="request-filler-btn"
-                            class="secondary-btn"
-                            style="
-                                width: 100%;
-                                border-color: #ff9800;
-                                color: #ff9800;
-                            "
-                        >
+                        <button type="button" id="request-filler-btn" class="secondary-btn">
                             ${btnText}
                         </button>
                     `;
@@ -837,13 +796,13 @@ const detailsImageFallback = `data:image/svg+xml;charset=UTF-8,${encodeURICompon
              height="750"
              viewBox="0 0 500 750">
 
-            <rect width="500" height="750" fill="#1b2228"/>
+            <rect width="500" height="750" fill="#3f35eb"/>
 
             <text x="250"
                   y="375"
                   text-anchor="middle"
                   dominant-baseline="middle"
-                  fill="#99aabb"
+                  fill="#ffffff"
                   font-family="sans-serif"
                   font-size="28">
                 No Image
@@ -890,15 +849,15 @@ function renderLogs(logsToRender) {
             }
 
             const heartBadge = log.is_liked
-                ? `<span title="Liked" style="display: flex; align-items: center;">❤️</span>`
+                ? `<span title="Liked" class="history-badge">❤️</span>`
                 : "";
             const rewatchBadge = log.is_rewatch
-                ? `<span title="${rewatchText}" style="font-size: 0.85rem; display: flex; align-items: center;">🔁</span>`
+                ? `<span title="${rewatchText}" class="history-badge history-badge--rewatch">🔁</span>`
                 : "";
 
             const badgeRow =
                 log.is_liked || log.is_rewatch
-                    ? `<div style="display: flex; gap: 10px; margin-top: 6px; margin-bottom: 2px;">
+                    ? `<div class="history-icons-row">
                 ${heartBadge}
                 ${rewatchBadge}
             </div>`
@@ -927,13 +886,11 @@ function renderLogs(logsToRender) {
             return `
             <div class="history-item" id="log-${log.id}">
                 <div class="history-header">
-                    <span class="history-label" style="margin: 0; padding-right: 15px;">${label}</span>
-                    <div style="display: flex; gap: 12px; align-items: center;">
+                    <span class="history-label">${label}</span>
+                    <div class="history-actions">
                         <span class="history-stars">${stars}</span>
-                        <span data-details-route="log.html?id=${encodeURIComponent(id)}&type=${encodeURIComponent(type)}&logId=${encodeURIComponent(log.id)}"
-                              style="cursor:pointer; font-size: 0.8rem;" title="Edit Log">✏️</span>
-                        <span data-delete-log="${encodeURIComponent(log.id)}"
-                              style="cursor:pointer; color:#ff4d4d; font-size: 0.8rem;" title="Delete Log">🗑️</span>
+                        <button type="button" class="history-action-btn" data-details-route="log.html?id=${encodeURIComponent(id)}&type=${encodeURIComponent(type)}&logId=${encodeURIComponent(log.id)}" title="Edit Log" aria-label="Edit log">✏️</button>
+                        <button type="button" class="history-action-btn history-action-btn--danger" data-delete-log="${encodeURIComponent(log.id)}" title="Delete Log" aria-label="Delete log">🗑️</button>
                     </div>
                 </div>
                 ${badgeRow}
@@ -967,12 +924,12 @@ function renderMainPageCast() {
         .map(
             (person) => `
         <div class="cast-card ${person.isDirector ? "director-highlight" : ""}" 
-             data-details-route="cast.html?personId=${encodeURIComponent(person.id)}">
-            <img src="${person.profile_path ? `https://image.tmdb.org/t/p/w185${person.profile_path}` : "https://via.placeholder.com/185x278?text=No+Photo"}" alt="${person.name}" loading="lazy">
+             tabindex="0" role="link" data-details-route="cast.html?personId=${encodeURIComponent(person.id)}">
+            <img src="${person.profile_path ? `https://image.tmdb.org/t/p/w185${person.profile_path}` : detailsImageFallback}" alt="${person.name}" loading="lazy">
             <div class="cast-info">
                 <span class="cast-name">${person.name}</span>
                 <span class="cast-role">${person.displayRole} ${person.isDirector ? "🎬" : ""}</span>
-                ${person.epCountStr ? `<span style="display:block; font-size: 0.75rem; color: var(--accent); margin-top: 2px;">${person.epCountStr}</span>` : ""}
+                ${person.epCountStr ? `<span class="cast-episodes">${person.epCountStr}</span>` : ""}
             </div>
         </div>
     `,
@@ -983,26 +940,11 @@ function renderMainPageCast() {
     let viewAllBtn = document.getElementById("view-all-cast-btn");
     if (!viewAllBtn && (fullCastData.length > 11 || fullCrewData.length > 1)) {
         viewAllBtn = document.createElement("button");
+        viewAllBtn.type = "button";
         viewAllBtn.id = "view-all-cast-btn";
+        viewAllBtn.className = "secondary-btn view-all-cast-btn";
         viewAllBtn.textContent = "View Full Cast & Crew";
-        viewAllBtn.style.cssText = `
-            background: rgba(255, 255, 255, 0.05); border: 1px solid #2c3440;
-            color: #9ab; padding: 12px; border-radius: 8px; cursor: pointer;
-            transition: all 0.2s ease; width: 100%; margin-top: 20px; font-weight: bold; font-size: 0.9rem;
-        `;
-
-        viewAllBtn.onmouseover = () => {
-            viewAllBtn.style.color = "#fff";
-            viewAllBtn.style.background = "rgba(255, 255, 255, 0.1)";
-            viewAllBtn.style.borderColor = "var(--accent)";
-        };
-        viewAllBtn.onmouseout = () => {
-            viewAllBtn.style.color = "#9ab";
-            viewAllBtn.style.background = "rgba(255, 255, 255, 0.05)";
-            viewAllBtn.style.borderColor = "#2c3440";
-        };
-
-        viewAllBtn.onclick = () => openCastModal();
+        viewAllBtn.onclick = () => openCastModal(viewAllBtn);
         castSection.appendChild(viewAllBtn);
     }
 }
@@ -1051,13 +993,13 @@ async function loadEpisodes(config, seriesId, seasonNum, tvmazeId) {
         list.innerHTML = res.episodes
             .map(
                 (ep) => `
-            <div class="episode-item" style="display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 12px;">
-                <div style="display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0;">
+            <div class="episode-item">
+                <div class="episode-main">
                     <input type="checkbox" id="ep-${ep.episode_number}" ${watchedSet.has(ep.episode_number) ? "checked" : ""} 
                         data-toggle-episode="${encodeURIComponent(seriesId)}" data-season-number="${seasonNum}" data-episode-number="${ep.episode_number}">
-                    <label style="cursor: pointer; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" 
+                    <label class="episode-label"
                            data-open-episode="${encodeURIComponent(ep.name || "Untitled")}" data-episode-number="${ep.episode_number}" data-season-number="${seasonNum}">
-                        E${ep.episode_number}: <span style="text-decoration: underline; color: var(--accent);">${ep.name || "Untitled"}</span>
+                        <span class="episode-label-text">E${ep.episode_number}: <span class="episode-title-link">${ep.name || "Untitled"}</span></span>
                     </label>
                 </div>
             </div>
@@ -1096,8 +1038,7 @@ async function fetchWatchProviders() {
             !buyRentList.length &&
             !otherList.length
         ) {
-            html +=
-                "<p class='meta' style='margin-bottom: 15px; font-size: 0.9rem;'>Not available to stream or buy.</p>";
+            html += "<p class='meta providers-empty'>Not available to stream or buy.</p>";
         } else {
             const generateGroupHtml = (label, providersArray) => {
                 if (!providersArray.length) return "";
@@ -1136,7 +1077,7 @@ async function fetchWatchProviders() {
                 <span class="provider-type-label">Trailer</span>
                 <div class="provider-icons">
                     <a href="https://www.youtube.com/results?search_query=${query}" target="_blank">
-                        <img src="https://www.youtube.com/s/desktop/40cd5ddc/img/favicon_144x144.png" class="provider-logo" title="Watch Trailer on YouTube" style="background: transparent; border: none; object-fit: contain;">
+                        <img src="https://www.youtube.com/s/desktop/40cd5ddc/img/favicon_144x144.png" class="provider-logo" title="Watch Trailer on YouTube">
                     </a>
                 </div>
             </div>`;
@@ -1276,13 +1217,12 @@ async function setupStatusManager(mediaId, mediaType) {
     if (activeLabelElement) activeLabelElement.textContent = labels.active;
 
     // 2. Open/Close Modal
-    statusBtn.onclick = () => (modal.style.display = "flex");
-    closeBtn.onclick = () => (modal.style.display = "none");
+    const dialog = getDetailsDialog("status-modal", {
+        initialFocus: () => modal.querySelector(".status-option"),
+    });
 
-    // Close on backdrop click
-    modal.onclick = (e) => {
-        if (e.target === modal) modal.style.display = "none";
-    };
+    statusBtn.onclick = () => dialog.open(statusBtn);
+    closeBtn.onclick = () => dialog.close();
 
     // 3. Status Selection Logic
     options.forEach((opt) => {
@@ -1349,7 +1289,7 @@ async function setupStatusManager(mediaId, mediaType) {
                     console.error("Error updating status:", error);
                 }
             }
-            modal.style.display = "none";
+            dialog.close();
         };
     });
 }
@@ -1442,6 +1382,10 @@ async function setupListManager(mediaId, mediaType) {
         return;
     }
 
+    const dialog = getDetailsDialog("list-modal", {
+        initialFocus: () => modal.querySelector(".filter-btn.active"),
+    });
+
     let allAvailableLists = [];
     let itemsInLists = new Set();
     let currentDetailsListTab = "owned";
@@ -1487,7 +1431,7 @@ async function setupListManager(mediaId, mediaType) {
     });
 
     btn.onclick = async () => {
-        modal.style.display = "flex";
+        dialog.open(btn);
         container.innerHTML = '<p class="meta">Loading your lists...</p>';
 
         // STEP 1: Fetch lists the user owns
@@ -1529,10 +1473,7 @@ async function setupListManager(mediaId, mediaType) {
         renderDetailsListModal();
     };
 
-    close.onclick = () => (modal.style.display = "none");
-    modal.onclick = (e) => {
-        if (e.target === modal) modal.style.display = "none";
-    };
+    close.onclick = () => dialog.close();
 }
 
 async function setupFavoritesManager(mediaId, mediaType) {
@@ -1540,6 +1481,9 @@ async function setupFavoritesManager(mediaId, mediaType) {
     const modal = document.getElementById("favorites-modal");
     const closeBtn = document.getElementById("close-fav-modal");
     const container = document.getElementById("fav-slots-container");
+    const dialog = getDetailsDialog("favorites-modal", {
+        initialFocus: () => modal.querySelector(".fav-slot") || closeBtn,
+    });
 
     const {
         data: { user },
@@ -1590,7 +1534,7 @@ async function setupFavoritesManager(mediaId, mediaType) {
 
         btn.textContent = isFavorite ? "♥" : "♡";
 
-        btn.style.color = isFavorite ? "#ff4d4d" : "#2c3440";
+        btn.classList.toggle("is-active", isFavorite);
     };
 
     updateHeart();
@@ -1604,86 +1548,43 @@ async function setupFavoritesManager(mediaId, mediaType) {
         for (let i = 0; i < MAX_FAVORITES_PER_CATEGORY; i++) {
             const currentItem = list[i];
 
-            const slotDiv = document.createElement("div");
-
-            slotDiv.style.cssText = `
-                display: flex;
-                align-items: center;
-                justify-content: space-between;
-                gap: 10px;
-                padding: 12px;
-                background: rgba(255,255,255,0.05);
-                border: 1px solid #2c3440;
-                border-radius: 8px;
-                cursor: pointer;
-                transition: background 0.2s;
-            `;
-
-            slotDiv.onmouseover = () => {
-                slotDiv.style.background = "rgba(255,255,255,0.1)";
-            };
-
-            slotDiv.onmouseout = () => {
-                slotDiv.style.background = "rgba(255,255,255,0.05)";
-            };
+            const slotDiv = document.createElement("button");
+            slotDiv.type = "button";
+            slotDiv.className = "fav-slot";
 
             if (currentItem) {
                 const currentTitle = escapeFillerHtml(currentItem.title);
 
                 if (isCurrentFavorite(currentItem)) {
-                    slotDiv.style.borderColor = "#ff4d4d";
+                    slotDiv.classList.add("is-current");
 
                     slotDiv.innerHTML = `
-                        <div>
-                            <span style="color: #ff4d4d; font-weight: bold;">
-                                #${i + 1}
-                            </span>
-
-                            <span style="color: #fff; font-weight: 500;">
-                                ${currentTitle}
-                            </span>
-                        </div>
-
-                        <span style="color: #ff4d4d; font-size: 0.8rem; font-weight: bold;">
-                            REMOVE
+                        <span class="fav-slot-main">
+                            <span class="fav-slot-index">#${i + 1}</span>
+                            <span class="fav-slot-title">${currentTitle}</span>
                         </span>
+                        <span class="fav-slot-status">REMOVE</span>
                     `;
 
                     slotDiv.onclick = () => updateFavorite(i, true);
                 } else {
                     slotDiv.innerHTML = `
-                        <div>
-                            <span style="color: #9ab; font-weight: bold;">
-                                #${i + 1}
-                            </span>
-
-                            <span style="color: #ccd6e0; font-size: 0.95rem;">
-                                ${currentTitle}
-                            </span>
-                        </div>
-
-                        <span style="color: var(--accent); font-size: 0.8rem; font-weight: bold;">
-                            REPLACE
+                        <span class="fav-slot-main">
+                            <span class="fav-slot-index">#${i + 1}</span>
+                            <span class="fav-slot-title">${currentTitle}</span>
                         </span>
+                        <span class="fav-slot-status">REPLACE</span>
                     `;
 
                     slotDiv.onclick = () => updateFavorite(i, false);
                 }
             } else {
                 slotDiv.innerHTML = `
-                    <div>
-                        <span style="font-weight: bold; color: #9ab;">
-                            #${i + 1}
-                        </span>
-
-                        <span style="color: #678; font-style: italic; font-size: 0.95rem;">
-                            Empty Slot
-                        </span>
-                    </div>
-
-                    <span style="color: #00e054; font-size: 0.8rem; font-weight: bold;">
-                        ADD HERE
+                    <span class="fav-slot-main">
+                        <span class="fav-slot-index">#${i + 1}</span>
+                        <span class="fav-slot-empty">Empty Slot</span>
                     </span>
+                    <span class="fav-slot-status">ADD HERE</span>
                 `;
 
                 slotDiv.onclick = () => updateFavorite(i, false);
@@ -1777,27 +1678,19 @@ async function setupFavoritesManager(mediaId, mediaType) {
 
         modal.querySelector("h3").textContent = `Manage ${categoryNames[category]} Favorites`;
 
-        modal.style.display = "flex";
+        dialog.open(btn);
 
         renderFavSlots();
     };
 
-    closeBtn.onclick = () => {
-        modal.style.display = "none";
-    };
-
-    modal.onclick = (event) => {
-        if (event.target === modal) {
-            modal.style.display = "none";
-        }
-    };
+    closeBtn.onclick = () => dialog.close();
 }
 
-function openCastModal() {
-    const modal = document.getElementById("cast-modal");
+function openCastModal(trigger) {
     const closeBtn = document.getElementById("close-cast-modal");
     const searchInput = document.getElementById("cast-search-input");
     const grid = document.getElementById("full-cast-grid");
+    const dialog = getDetailsDialog("cast-modal", { initialFocus: searchInput });
 
     // Combine Cast and Crew into one mega-list
     const combinedList = [...fullCastData, ...fullCrewData];
@@ -1813,7 +1706,7 @@ function openCastModal() {
         );
 
         if (filtered.length === 0) {
-            grid.innerHTML = `<p class="meta" style="grid-column: 1/-1; text-align: center;">No cast or crew found matching "${filterText}".</p>`;
+            grid.innerHTML = `<p class="meta grid-empty">No cast or crew found matching "${filterText}".</p>`;
             return;
         }
 
@@ -1821,13 +1714,13 @@ function openCastModal() {
             .map(
                 (person) => `
             <div class="cast-card ${person.job === "Director" ? "director-highlight" : ""}" 
-                 data-details-route="cast.html?personId=${encodeURIComponent(person.id)}">
-                <img src="${person.profile_path ? `https://image.tmdb.org/t/p/w185${person.profile_path}` : "https://via.placeholder.com/185x278?text=No+Photo"}" 
+                 tabindex="0" role="link" data-details-route="cast.html?personId=${encodeURIComponent(person.id)}">
+                <img src="${person.profile_path ? `https://image.tmdb.org/t/p/w185${person.profile_path}` : detailsImageFallback}"
                      alt="${person.name}" loading="lazy">
                 <div class="cast-info">
                     <span class="cast-name">${person.name}</span>
                     <span class="cast-role">${person.displayRole} ${person.job === "Director" ? "🎬" : ""}</span>
-                    ${person.epCountStr ? `<span style="display:block; font-size: 0.75rem; color: var(--accent); margin-top: 2px;">${person.epCountStr}</span>` : ""}
+                    ${person.epCountStr ? `<span class="cast-episodes">${person.epCountStr}</span>` : ""}
                 </div>
             </div>
         `,
@@ -1843,16 +1736,13 @@ function openCastModal() {
     searchInput.oninput = (e) => renderGrid(e.target.value);
 
     // Open & Close Logic
-    modal.style.display = "flex";
-    closeBtn.onclick = () => (modal.style.display = "none");
-    modal.onclick = (e) => {
-        if (e.target === modal) modal.style.display = "none";
-    };
+    dialog.open(trigger);
+    closeBtn.onclick = () => dialog.close();
 }
 
 async function openEpisodeModal(epNum, fallbackTitle, seasonNum) {
-    const modal = document.getElementById("episode-modal");
     const closeBtn = document.getElementById("close-episode-modal");
+    const dialog = getDetailsDialog("episode-modal", { initialFocus: closeBtn });
 
     const imgEl = document.getElementById("modal-episode-img");
     const titleEl = document.getElementById("modal-episode-title");
@@ -1864,7 +1754,7 @@ async function openEpisodeModal(epNum, fallbackTitle, seasonNum) {
     metaEl.textContent = `Episode ${epNum}`;
     overviewEl.textContent = "No overview description available.";
     castContainer.innerHTML = "";
-    imgEl.src = "https://via.placeholder.com/320x180/1b2228/9ab?text=No+Image";
+    imgEl.src = detailsImageFallback;
 
     const localData = tvmazeEpisodesMap[String(epNum)];
     if (localData) {
@@ -1890,42 +1780,38 @@ async function openEpisodeModal(epNum, fallbackTitle, seasonNum) {
                     .map((g) => {
                         const img = g.profile_path
                             ? `https://image.tmdb.org/t/p/w185${g.profile_path}`
-                            : "https://via.placeholder.com/60x60/1b2228/9ab?text=No+Photo";
+                            : detailsImageFallback;
 
                         // Route using personId (TMDB ID) instead of characterWiki!
                         return `
-                        <div data-details-route="cast.html?personId=${encodeURIComponent(g.id)}"
-                            style="cursor: pointer; background: rgba(255,255,255,0.03); padding: 8px; border-radius: 6px; font-size: 0.8rem; display: flex; flex-direction: column; align-items: center; text-align: center; transition: background 0.2s, transform 0.2s;"
-                            >
-                            <img src="${img}" style="width: 45px; height: 45px; object-fit: cover; border-radius: 50%; margin-bottom: 6px; border: 1px solid #2c3440;">
-                            <span style="font-weight: bold; color: #fff; display: block; overflow: hidden; text-overflow: ellipsis; max-width: 100%; white-space: nowrap;">${g.name}</span>
-                            <span style="color: #9ab; font-size: 0.7rem; display: block; overflow: hidden; text-overflow: ellipsis; max-width: 100%; white-space: nowrap; margin-top: 2px;">${g.character || "Guest"}</span>
+                        <div class="guest-cast-card" tabindex="0" role="link" data-details-route="cast.html?personId=${encodeURIComponent(g.id)}">
+                            <img src="${img}" alt="${g.name}">
+                            <span class="guest-cast-name">${g.name}</span>
+                            <span class="guest-cast-role">${g.character || "Guest"}</span>
                         </div>
                     `;
                     })
                     .join("");
             } else {
                 castContainer.innerHTML =
-                    '<p class="meta" style="font-size: 0.8rem; margin: 0;">No guest cast recorded.</p>';
+                    '<p class="meta guest-cast-empty">No guest cast recorded.</p>';
             }
         } catch (e) {
             console.error(e);
             castContainer.innerHTML =
-                '<p class="meta" style="font-size: 0.8rem; margin: 0;">Guest cast lookups failed.</p>';
+                '<p class="meta guest-cast-empty">Guest cast lookups failed.</p>';
         }
     }
 
-    modal.style.display = "flex";
-    closeBtn.onclick = () => (modal.style.display = "none");
-    modal.onclick = (e) => {
-        if (e.target === modal) modal.style.display = "none";
-    };
+    dialog.open();
+    closeBtn.onclick = () => dialog.close();
 }
 
 function openHelpScraperModal(originalSlug, existingRequest = null) {
-    const modal = document.getElementById("help-scraper-modal");
-
     const closeBtn = document.getElementById("close-help-scraper-modal");
+    const dialog = getDetailsDialog("help-scraper-modal", {
+        initialFocus: () => document.getElementById("manual-slug-input"),
+    });
 
     const submitBtn = document.getElementById("submit-manual-slug-btn");
 
@@ -1969,15 +1855,9 @@ function openHelpScraperModal(originalSlug, existingRequest = null) {
     submitBtn.disabled = false;
     submitBtn.textContent = "Submit Links";
 
-    modal.style.display = "flex";
+    dialog.open();
 
-    closeBtn.onclick = () => (modal.style.display = "none");
-
-    modal.onclick = (e) => {
-        if (e.target === modal) {
-            modal.style.display = "none";
-        }
-    };
+    closeBtn.onclick = () => dialog.close();
 
     submitBtn.onclick = async () => {
         const aflUrl = aflInput.value.trim();
@@ -2213,8 +2093,7 @@ window.loadSimilar = async function (filterType = "all") {
             };
 
             stagingGrid.innerHTML = `
-                <p class="meta"
-                   style="grid-column: 1/-1; text-align: center;">
+                <p class="meta grid-empty">
                     No similar ${names[filterType]}
                     were found in the returned recommendations.
                 </p>
@@ -2224,6 +2103,8 @@ window.loadSimilar = async function (filterType = "all") {
                 const card = document.createElement("div");
 
                 card.className = "media-card";
+                card.tabIndex = 0;
+                card.setAttribute("role", "link");
 
                 // Preserve the original media type
                 // for poster aspect ratios.
@@ -2251,21 +2132,11 @@ window.loadSimilar = async function (filterType = "all") {
                     </div>
 
                     <div class="media-info">
-                        <div class="title"
-                             style="
-                                 white-space: nowrap;
-                                 overflow: hidden;
-                                 text-overflow: ellipsis;
-                             ">
+                        <div class="title">
                             ${safeTitle}
                         </div>
 
-                        <div class="meta"
-                             style="
-                                 color: var(--accent);
-                                 font-weight: bold;
-                                 margin-top: 4px;
-                             ">
+                        <div class="match-label">
                             ${matchLabel}
                         </div>
                     </div>
@@ -2298,8 +2169,7 @@ window.loadSimilar = async function (filterType = "all") {
         console.error("AI Recommendation Fetch Error:", error);
 
         grid.innerHTML = `
-            <p class="meta"
-               style="grid-column: 1/-1; text-align: center;">
+            <p class="meta grid-empty">
                 AI Engine is currently unavailable.
             </p>
         `;
@@ -2327,9 +2197,7 @@ async function setupTVTracker(config, seriesId) {
     if (!seasonDescEl) {
         seasonDescEl = document.createElement("p");
         seasonDescEl.id = "season-description";
-        seasonDescEl.className = "meta";
-        seasonDescEl.style.cssText =
-            "margin: 10px 0 20px 0; font-style: italic; font-size: 0.95rem; line-height: 1.5; color: #ccd6e0;";
+        seasonDescEl.className = "meta season-description";
         seasonSelector.parentNode.insertAdjacentElement("afterend", seasonDescEl);
     }
 
@@ -2631,16 +2499,7 @@ function renderFlatFillerRows(episodes) {
                             ${
                                 episode.guide_note
                                     ? `
-                                        <div
-                                            class="meta"
-                                            style="
-                                                margin-top: 5px;
-                                                margin-bottom: 0;
-                                                font-size: 0.78rem;
-                                                line-height: 1.45;
-                                                color: #d6b56d;
-                                            "
-                                        >
+                                        <div class="meta filler-guide-note">
                                             ${escapeFillerHtml(episode.guide_note)}
                                         </div>
                                     `
@@ -2668,18 +2527,7 @@ function renderFillerSectionRow(marker) {
         <tr
             class="filler-section-row"
         >
-            <td
-                colspan="4"
-                style="
-                    text-align: center;
-                    padding: 10px;
-                    background: rgba(154, 171, 188, 0.10);
-                    border-top: 1px solid rgba(154, 171, 188, 0.28);
-                    border-bottom: 1px solid rgba(154, 171, 188, 0.28);
-                    color: #9ab;
-                    font-weight: 700;
-                "
-            >
+            <td colspan="4">
                 ${escapeFillerHtml(marker.title || marker.raw_marker || "Section")}
             </td>
         </tr>
@@ -2772,16 +2620,7 @@ function renderFillerSeasons(data) {
                                 ${
                                     episode.guide_note
                                         ? `
-                                            <div
-                                                class="meta"
-                                                style="
-                                                    margin-top: 5px;
-                                                    margin-bottom: 0;
-                                                    font-size: 0.78rem;
-                                                    line-height: 1.45;
-                                                    color: #d6b56d;
-                                                "
-                                            >
+                                            <div class="meta filler-guide-note">
                                                 ${escapeFillerHtml(episode.guide_note)}
                                             </div>
                                         `
@@ -2819,36 +2658,16 @@ function renderFillerSeasons(data) {
             }
 
             return `
-                    <section
-                        class="history-section"
-                        style="
-                            margin-bottom: 30px;
-                        "
-                    >
-                        <div
-                            style="
-                                margin-bottom: 16px;
-                            "
-                        >
-                            <h3
-                                style="
-                                    margin: 0 0 8px 0;
-                                    color: #ff9800;
-                                "
-                            >
+                    <section class="history-section filler-season">
+                        <div class="filler-season-header">
+                            <h3 class="filler-season-title">
                                 ${escapeFillerHtml(season.heading || `Season ${season.number}`)}
                             </h3>
 
                             ${
                                 metadataPieces.length
                                     ? `
-                                        <div
-                                            class="meta"
-                                            style="
-                                                margin-top: 0;
-                                                margin-bottom: 10px;
-                                            "
-                                        >
+                                        <div class="meta filler-season-meta">
                                             ${metadataPieces.map(escapeFillerHtml).join(" • ")}
                                         </div>
                                     `
@@ -2858,13 +2677,7 @@ function renderFillerSeasons(data) {
                             ${
                                 season.description
                                     ? `
-                                        <p
-                                            style="
-                                                margin: 0;
-                                                color: #ccd6e0;
-                                                line-height: 1.65;
-                                            "
-                                        >
+                                        <p class="filler-season-description">
                                             ${escapeFillerHtml(season.description)}
                                         </p>
                                     `
@@ -2902,26 +2715,11 @@ function renderFillerSeasons(data) {
                         ${
                             Array.isArray(season.notes) && season.notes.length
                                 ? `
-                                    <div
-                                        style="
-                                            margin-top: 14px;
-                                            display: grid;
-                                            gap: 10px;
-                                        "
-                                    >
+                                    <div class="filler-notes">
                                         ${season.notes
                                             .map(
                                                 (note) => `
-                                                    <div
-                                                        class="meta"
-                                                        style="
-                                                            margin: 0;
-                                                            padding: 12px 14px;
-                                                            background: rgba(154, 171, 188, 0.08);
-                                                            border-left: 3px solid #9ab;
-                                                            line-height: 1.6;
-                                                        "
-                                                    >
+                                                    <div class="filler-note">
                                                         ${escapeFillerHtml(note)}
                                                     </div>
                                                 `,
@@ -2942,25 +2740,7 @@ function renderFillerMediaRow(media) {
         <tr
             class="filler-media-row"
         >
-            <td
-                colspan="4"
-                style="
-                    text-align:
-                        center;
-                    padding:
-                        16px 10px;
-                    background:
-                        rgba(255, 152, 0, 0.08);
-                    border-top:
-                        1px solid rgba(255, 152, 0, 0.4);
-                    border-bottom:
-                        1px solid rgba(255, 152, 0, 0.4);
-                    color:
-                        #ffb74d;
-                    font-weight:
-                        700;
-                "
-        >
+            <td colspan="4">
             &lt;———————
             ${escapeFillerHtml(media.title || media.raw_marker || "Extra")}
             ———————&gt;
@@ -2976,6 +2756,7 @@ function openFillerModal(data) {
     const titleEl = document.getElementById("filler-modal-title");
 
     const closeBtn = document.getElementById("close-filler-modal");
+    const dialog = getDetailsDialog("filler-modal", { initialFocus: closeBtn });
 
     const sourceStatus = document.getElementById("filler-source-status");
 
@@ -3075,18 +2856,8 @@ function openFillerModal(data) {
             recommendationsSection.style.display = "block";
 
             recommendationsSection.innerHTML = `
-                <div
-                    class="history-section"
-                    style="
-                        margin: 0;
-                    "
-                >
-                    <h3
-                        style="
-                            margin-top: 0;
-                            color: #ff9800;
-                        "
-                    >
+                <div class="history-section filler-recommendations">
+                    <h3>
                         ${escapeFillerHtml(
                             recommendations.heading || "Filler Episodes Worth Watching",
                         )}
@@ -3095,12 +2866,7 @@ function openFillerModal(data) {
                     ${(recommendations.paragraphs || [])
                         .map(
                             (paragraph) => `
-                                <p
-                                    style="
-                                        line-height: 1.6;
-                                        color: #ccd6e0;
-                                    "
-                                >
+                                <p>
                                     ${escapeFillerHtml(paragraph)}
                                 </p>
                             `,
@@ -3110,14 +2876,7 @@ function openFillerModal(data) {
                     ${
                         recommendations.items?.length
                             ? `
-                                <ol
-                                    style="
-                                        margin-bottom: 0;
-                                        padding-left: 22px;
-                                        line-height: 1.7;
-                                        color: #ccd6e0;
-                                    "
-                                >
+                                <ol>
                                     ${recommendations.items
                                         .map(
                                             (item) => `
@@ -3140,15 +2899,9 @@ function openFillerModal(data) {
         }
     }
 
-    modal.style.display = "flex";
+    dialog.open();
 
-    closeBtn.onclick = () => (modal.style.display = "none");
-
-    modal.onclick = (event) => {
-        if (event.target === modal) {
-            modal.style.display = "none";
-        }
-    };
+    closeBtn.onclick = () => dialog.close();
 }
 
 async function requestFiller(slug, isUpdate) {
@@ -3191,7 +2944,7 @@ async function checkIfAlreadyRequested(slug, originalName, actionArea) {
     } else {
         // Show the Request Button
         actionArea.innerHTML = `
-            <button id="request-filler-btn" class="secondary-btn" style="background: #ff9800; color: #fff;">
+            <button type="button" id="request-filler-btn" class="secondary-btn">
                 Request Filler List
             </button>`;
 
@@ -3222,10 +2975,10 @@ async function fetchBookAuthors(authorsList) {
                 const authorId = authorKey.split("/").pop();
                 const photoUrl = details.photos
                     ? `https://covers.openlibrary.org/a/id/${details.photos[0]}-M.jpg`
-                    : `https://ui-avatars.com/api/?name=${encodeURIComponent(details.name)}&background=1b2228&color=9ab&size=512`;
+                    : `https://ui-avatars.com/api/?name=${encodeURIComponent(details.name)}&background=3f35eb&color=ffffff&size=512`;
 
                 return `
-                <div class="cast-card" data-details-route="cast.html?authorId=${encodeURIComponent(authorId)}">
+                <div class="cast-card" tabindex="0" role="link" data-details-route="cast.html?authorId=${encodeURIComponent(authorId)}">
                     <img src="${photoUrl}" alt="${details.name}">
                     <div class="cast-info">
                         <span class="cast-name">${details.name}</span>
@@ -3397,41 +3150,41 @@ function displayBookLinks(title, authorName) {
         <div class="provider-group">
             <span class="provider-type-label">Check libraries</span>
             <div class="provider-icons">
-                <a href="https://search.worldcat.org/search?q=${query}" target="_blank" style="text-decoration: none; display: inline-block;">
-                    <img src="${logos.worldcat}" class="provider-logo" title="WorldCat" style="background: white; object-fit: contain;">
+                <a href="https://search.worldcat.org/search?q=${query}" target="_blank" class="provider-link">
+                    <img src="${logos.worldcat}" class="provider-logo" title="WorldCat">
                 </a>
-                <a href="https://www.overdrive.com/search?q=${query}" target="_blank" style="text-decoration: none; display: inline-block;">
-                    <img src="${logos.overdrive}" class="provider-logo" title="OverDrive" style="background: white; object-fit: contain;">
+                <a href="https://www.overdrive.com/search?q=${query}" target="_blank" class="provider-link">
+                    <img src="${logos.overdrive}" class="provider-logo" title="OverDrive">
                 </a>
             </div>
         </div>
         <div class="provider-group">
             <span class="provider-type-label">Buy Used or New</span>
             <div class="provider-icons">
-                <a href="https://www.thriftbooks.com/browse/?b.search=${query}" target="_blank" style="text-decoration: none; display: inline-block;">
-                    <img src="${logos.thriftbooks}" class="provider-logo" title="ThriftBooks" style="background: white; object-fit: contain;">
+                <a href="https://www.thriftbooks.com/browse/?b.search=${query}" target="_blank" class="provider-link">
+                    <img src="${logos.thriftbooks}" class="provider-logo" title="ThriftBooks">
                 </a>
-                <a href="https://www.betterworldbooks.com/search/results?q=${query}" target="_blank" style="text-decoration: none; display: inline-block;">
-                    <img src="${logos.bwb}" class="provider-logo" title="Better World Books" style="background: white; object-fit: contain;">
+                <a href="https://www.betterworldbooks.com/search/results?q=${query}" target="_blank" class="provider-link">
+                    <img src="${logos.bwb}" class="provider-logo" title="Better World Books">
                 </a>
-                <a href="https://www.amazon.com/s?k=${query}" target="_blank" style="text-decoration: none; display: inline-block;">
-                    <img src="${logos.amazon}" class="provider-logo" title="Amazon" style="background: white; object-fit: contain;">
+                <a href="https://www.amazon.com/s?k=${query}" target="_blank" class="provider-link">
+                    <img src="${logos.amazon}" class="provider-logo" title="Amazon">
                 </a>
             </div>
         </div>
         <div class="provider-group">
             <span class="provider-type-label">Audiobooks</span>
             <div class="provider-icons">
-                <a href="https://www.chirpbooks.com/search?q=${query}" target="_blank" style="text-decoration: none; display: inline-block;">
-                    <img src="${logos.chirp}" class="provider-logo" title="Chirp" style="background: white; object-fit: contain;">
+                <a href="https://www.chirpbooks.com/search?q=${query}" target="_blank" class="provider-link">
+                    <img src="${logos.chirp}" class="provider-logo" title="Chirp">
                 </a>
             </div>
         </div>
         <div class="provider-group">
             <span class="provider-type-label">Trailer</span>
             <div class="provider-icons">
-                <a href="https://www.youtube.com/results?search_query=${trailerQuery}" target="_blank" style="text-decoration: none; display: inline-block;">
-                    <img src="https://www.youtube.com/s/desktop/40cd5ddc/img/favicon_144x144.png" class="provider-logo" title="YouTube Trailer" style="background: transparent; border: none; object-fit: contain;">
+                <a href="https://www.youtube.com/results?search_query=${trailerQuery}" target="_blank" class="provider-link">
+                    <img src="https://www.youtube.com/s/desktop/40cd5ddc/img/favicon_144x144.png" class="provider-logo" title="YouTube Trailer">
                 </a>
             </div>
         </div>
@@ -3577,11 +3330,11 @@ async function clearSeasonProgress() {
 
 async function setupCustomArt(mediaId, mediaType) {
     const editBtn = document.getElementById("edit-art-btn");
-    const modal = document.getElementById("custom-art-modal");
     const closeBtn = document.getElementById("close-art-modal");
     const saveBtn = document.getElementById("save-art-btn");
     const posterInput = document.getElementById("custom-poster-input");
     const bgInput = document.getElementById("custom-bg-input");
+    const dialog = getDetailsDialog("custom-art-modal", { initialFocus: posterInput });
 
     const {
         data: { user },
@@ -3604,14 +3357,11 @@ async function setupCustomArt(mediaId, mediaType) {
     editBtn.onclick = () => {
         posterInput.value = existingArt?.custom_poster || "";
         bgInput.value = existingArt?.custom_background || "";
-        modal.style.display = "flex";
+        dialog.open(editBtn);
     };
 
     // 4. Close Modal Handling
-    closeBtn.onclick = () => (modal.style.display = "none");
-    modal.onclick = (e) => {
-        if (e.target === modal) modal.style.display = "none";
-    };
+    closeBtn.onclick = () => dialog.close();
 
     // 5. Save the Art
     saveBtn.onclick = async () => {
@@ -3969,7 +3719,7 @@ async function fetchFollowingLogs() {
                     const username = profile.username || "Unknown User";
                     const avatar =
                         profile.avatar_url ||
-                        `https://ui-avatars.com/api/?name=${encodeURIComponent(username)}&background=1b2228&color=9ab`;
+                        `https://ui-avatars.com/api/?name=${encodeURIComponent(username)}&background=3f35eb&color=ffffff`;
 
                     const stars =
                         "★".repeat(Math.floor(log.rating || 0)) +
@@ -3988,29 +3738,29 @@ async function fetchFollowingLogs() {
                         ? `<div class="history-notes">"${log.notes}"</div>`
                         : "";
                     const heartBadge = log.is_liked
-                        ? `<span title="Liked" style="font-size: 0.85rem; margin-right: 5px;">❤️</span>`
+                        ? `<span title="Liked" class="history-badge history-badge--rewatch">❤️</span>`
                         : "";
 
                     let rewatchText = "Rewatch";
                     if (type === "book") rewatchText = "Reread";
                     else if (type === "album") rewatchText = "Relisten";
                     const rewatchBadge = log.is_rewatch
-                        ? `<span title="${rewatchText}" style="font-size: 0.85rem;">🔁</span>`
+                        ? `<span title="${rewatchText}" class="history-badge history-badge--rewatch">🔁</span>`
                         : "";
 
                     const scopeLabel = getLogScopeLabel(log, type, globalData);
 
                     return `
-                    <div class="history-item following-log-item" data-details-route="profile.html?userId=${encodeURIComponent(log.user_id)}" style="cursor: pointer; transition: background 0.2s; padding: 10px; border-radius: 8px; margin: 0 -10px 10px -10px;">
-                        <div style="display: flex; gap: 10px; align-items: center; margin-bottom: 8px;">
-                            <img src="${avatar}" style="width: 28px; height: 28px; border-radius: 50%; object-fit: cover; border: 1px solid #2c3440;">
-                            <div style="display: flex; flex-direction: column;">
-                                <span style="font-weight: bold; font-size: 0.9rem; color: #fff;">${username}</span>
-                                <span style="font-size: 0.75rem; color: var(--accent); font-weight: bold;">${scopeLabel}</span>
+                    <div class="history-item following-log-item" tabindex="0" role="link" data-details-route="profile.html?userId=${encodeURIComponent(log.user_id)}">
+                        <div class="following-header">
+                            <img src="${avatar}" alt="" class="following-avatar">
+                            <div class="following-who">
+                                <span class="following-user">${username}</span>
+                                <span class="following-scope">${scopeLabel}</span>
                             </div>
-                            <span style="font-size: 0.75rem; color: #678; margin-left: auto;">${logDate}</span>
+                            <span class="following-date">${logDate}</span>
                         </div>
-                        <div style="display: flex; justify-content: space-between; align-items: center;">
+                        <div class="following-footer">
                             <span class="history-stars">${stars}</span>
                             <div>
                                 ${heartBadge}
@@ -4052,6 +3802,16 @@ async function fetchFollowingLogs() {
 // ----------------------------------------
 // Event Delegation
 // ----------------------------------------
+document.addEventListener("keydown", (event) => {
+    if (event.key !== "Enter" && event.key !== " ") return;
+    const target = event.target;
+    if (!(target instanceof HTMLElement)) return;
+    const routeTarget = target.closest("[data-details-route][tabindex]");
+    if (!routeTarget || routeTarget !== target) return;
+    event.preventDefault();
+    window.location.href = routeTarget.dataset.detailsRoute;
+});
+
 document.addEventListener("click", (event) => {
     const routeTarget = event.target.closest("[data-details-route]");
     if (routeTarget) {
@@ -4111,12 +3871,9 @@ window.expandTranslations = function () {
     const container = document.getElementById("translations-container");
     if (!container || !globalData || !globalData.translations) return;
 
-    const pillStyle = `background: rgba(255,255,255,0.05); border: 1px solid #2c3440; color: #ccd6e0; padding: 4px 10px; border-radius: 8px; font-size: 0.8rem; cursor: default; transition: all 0.2s ease; display: inline-block;`;
-    const hoverEvents = "";
-
     // Re-render the container with ALL translations
     container.innerHTML = globalData.translations
-        .map((lang) => `<span style="${pillStyle}" ${hoverEvents}>${lang}</span>`)
+        .map((lang) => `<span class="translation-pill">${lang}</span>`)
         .join("");
 };
 

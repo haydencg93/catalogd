@@ -1210,6 +1210,35 @@ h3 {
     transform: scale(0.94);
 }
 
+/* Touch screens: keep header and button controls at a 44px tap area. */
+@media (hover: none) and (pointer: coarse) {
+    .info-icon-link,
+    .icon-btn,
+    .profile-trigger {
+        min-width: 44px;
+        min-height: 44px;
+    }
+
+    .primary-btn,
+    .secondary-btn,
+    .filter-btn,
+    .tab-btn,
+    .pill {
+        min-height: 44px;
+    }
+
+    .nav-actions .secondary-btn,
+    .text-link-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+    }
+
+    .nudge-dismiss-btn {
+        min-height: 44px;
+    }
+}
+
 .nav-actions {
     display: flex;
     align-items: center;
@@ -1303,7 +1332,7 @@ app-loader.section-loader {
     top: 0;
     left: 50%;
     transform: translate(-50%, -50%);
-    background: var(--bg);
+    background: var(--surface-solid);
     color: var(--text-accent);
     padding: 4px 16px;
     border-radius: 20px;
@@ -1311,19 +1340,19 @@ app-loader.section-loader {
     font-size: 0.9rem;
     text-transform: uppercase;
     letter-spacing: 1px;
-    border: 1px solid rgb(255 255 255 / 10%);
-    box-shadow: 0 4px 10px rgb(0 0 0 / 50%);
+    border: 1px solid var(--glass-1-border);
+    box-shadow: var(--shadow-2);
     z-index: 10;
 }
 
 .vibe-box {
     display: flex;
     height: 140px; /* Matches the approximate height of your stat cards */
-    border-radius: 12px;
+    border-radius: var(--radius-md);
     overflow: hidden;
-    border: 1px solid rgb(255 255 255 / 8%);
-    box-shadow: 0 10px 20px rgb(0 0 0 / 20%);
-    background: rgb(15 20 25 / 60%);
+    border: 1px solid var(--glass-2-border);
+    box-shadow: var(--shadow-2);
+    background: var(--surface-inset);
     position: relative;
 }
 
@@ -1337,7 +1366,7 @@ app-loader.section-loader {
     background-position: center;
 }
 
-/* Dark overlay so the white text is always readable over dynamic images */
+/* Dark photo scrim in both themes so white text stays readable over images. */
 .vibe-half::before {
     content: "";
     position: absolute;
@@ -1370,7 +1399,7 @@ app-loader.section-loader {
     width: 150px; /* Width of the blended area */
     height: 100%;
 
-    /* Creates a gradient that is solid in the center and transparent on the edges */
+    /* Photo blend scrim: dark in both themes to keep white text readable. */
     background: linear-gradient(
         to right,
         rgb(15 20 25 / 0%) 0%,
@@ -1386,7 +1415,7 @@ app-loader.section-loader {
     z-index: 2;
     font-size: 1.5rem;
     font-weight: 800;
-    color: #fff;
+    color: var(--on-accent);
     text-transform: uppercase;
     text-shadow: 0 4px 15px rgb(0 0 0 / 80%);
     text-align: center;

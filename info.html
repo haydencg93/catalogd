@@ -1,59 +1,71 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Catalogd | Information</title>
-    <link rel="icon" type="image/x-icon" href="assets/catalogdFavicon.png" />
-    <script src="js/core/theme-init.js"></script>
-    <link rel="stylesheet" href="css/index.css">
-    <link rel="stylesheet" href="css/info.css">
-    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@800&display=swap" rel="stylesheet">
-</head>
-<body>
-    <app-header></app-header>
+    <head>
+        <meta charset="UTF-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+        <title>Catalogd | Information</title>
+        <link rel="icon" type="image/x-icon" href="assets/catalogdFavicon.png" />
+        <script src="js/core/theme-init.js"></script>
+        <link rel="stylesheet" href="css/index.css" />
+        <link rel="stylesheet" href="css/info.css" />
+        <link
+            href="https://fonts.googleapis.com/css2?family=Outfit:wght@800&display=swap"
+            rel="stylesheet"
+        />
+    </head>
+    <body class="info-page">
+        <app-header></app-header>
 
-    <app-loader id="info-page-loader" class="index-feed-loading page-loader">Opening the guide...</app-loader>
+        <app-loader id="info-page-loader" class="index-feed-loading page-loader">
+            Opening the guide...
+        </app-loader>
 
-    <main id="info-content" hidden aria-busy="true">
-    <div id="how-to-section">
-        <h1 id="how-to">How to Use Catalogd</h1>
-        <p>Welcome to Catalogd! How-To Guides will be coming soon. For questions, please refer to the Developer Documentation below:</p>
-        <button id="dev-docs-btn" class="primary-btn" onclick="window.location.href='./docs'" >
-            Developer Documentation
-        </button>
-        
-    </div>
+        <main id="info-content" class="info-container" hidden aria-busy="true">
+            <section id="how-to-section" class="info-section" aria-labelledby="how-to">
+                <h1 id="how-to">How to Use Catalogd</h1>
+                <p>
+                    Welcome to Catalogd! How-To Guides will be coming soon. For questions, please
+                    refer to the Developer Documentation below:
+                </p>
+                <button id="dev-docs-btn" class="primary-btn" type="button">
+                    Developer Documentation
+                </button>
+            </section>
 
-    <hr id="section-divider" />
+            <hr id="section-divider" />
 
-    <div id="soon-section">
-        <h1 id="soon" style="margin:0;">Coming Soon</h1>
-        <ul>
-            <li>Game Category (using IGDb API)</li>
-            <li>Book API Switching to New API for Smoother Functionality (using Hardcover API and Supabase Db)</li>
-            <li>Exporting for likes and importing for all medias (not just movies).</li>
-            <li>Public Lists/Collections like Genres, Themes/Tropes, Award-Winners, etc. (using TMDb, Hardcover, MusicBrainz, and ListenBrainz through the worker and Supabase for data/info)</li>
-            <li>TMDb- and TVDb-Provided Images for Covers and Backgrounds for Movies/TV</li>
-            <li>Rating Bar Chart on Profile and Details Pages</li>
-            <li>Art Category (using Artsy.net API)</li>
-        </ul>
-    </div>
-    <div id="future-section">
-        <h1 id="future" style="margin:0;">Future Possible Additions</h1>
-        <div>
-            <p>Liklihood of Adding: [HL] Highly Likely, [L] Likely, [U] Unknown</p>
-        </div>
-        <ul>
-            <li>[HL] Custom Color Schemes</li>
+            <section id="soon-section" class="info-section" aria-labelledby="soon">
+                <h1 id="soon">Coming Soon</h1>
+                <ul>
+                    <li>Game Category (using IGDb API)</li>
+                    <li>
+                        Book API Switching to New API for Smoother Functionality (using Hardcover
+                        API and Supabase Db)
+                    </li>
+                    <li>Exporting for likes and importing for all medias (not just movies).</li>
+                    <li>
+                        Public Lists/Collections like Genres, Themes/Tropes, Award-Winners, etc.
+                        (using TMDb, Hardcover, MusicBrainz, and ListenBrainz through the worker and
+                        Supabase for data/info)
+                    </li>
+                    <li>TMDb- and TVDb-Provided Images for Covers and Backgrounds for Movies/TV</li>
+                    <li>Rating Bar Chart on Profile and Details Pages</li>
+                    <li>Art Category (using Artsy.net API)</li>
+                </ul>
+            </section>
+            <section id="future-section" class="info-section" aria-labelledby="future">
+                <h1 id="future">Future Possible Additions</h1>
+                <div class="future-note">
+                    <p>Liklihood of Adding: [HL] Highly Likely, [L] Likely, [U] Unknown</p>
+                </div>
+                <ul>
+                    <li>[HL] Custom Color Schemes</li>
+                </ul>
+            </section>
+        </main>
 
-        </ul>
-    </div>
-
-    </main>
-
-    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-    <script type="module" src="js/info.js"></script>
-    <script type="module" src="js/components/AppHeader.js"></script>
-</body>
+        <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+        <script type="module" src="js/info.js"></script>
+        <script type="module" src="js/components/AppHeader.js"></script>
+    </body>
 </html>

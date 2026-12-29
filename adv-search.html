@@ -1,179 +1,453 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Catalogd | Advanced Search</title>
-    <link rel="icon" type="image/x-icon" href="assets/catalogdFavicon.png" />
-    <script src="js/core/theme-init.js"></script>
-    <link rel="stylesheet" href="css/index.css">
-    <link rel="stylesheet" href="css/adv-search.css">
-    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@800&display=swap" rel="stylesheet">
-</head>
-<body>
-    <app-header></app-header>
+    <head>
+        <meta charset="UTF-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+        <title>Catalogd | Advanced Search</title>
+        <script src="js/core/theme-init.js"></script>
+        <link rel="stylesheet" href="css/index.css" />
+        <link rel="stylesheet" href="css/adv-search.css" />
+        <link rel="icon" type="image/x-icon" href="assets/catalogdFavicon.png" />
+        <link
+            href="https://fonts.googleapis.com/css2?family=Outfit:wght@800&display=swap"
+            rel="stylesheet"
+        />
+    </head>
+    <body class="adv-search-page">
+        <app-header></app-header>
 
-    <app-loader id="adv-search-page-loader" class="index-feed-loading page-loader">Setting up advanced search...</app-loader>
+        <app-loader id="adv-search-page-loader" class="index-feed-loading page-loader"
+            >Setting up advanced search...</app-loader
+        >
 
-    <main id="adv-search-content" hidden aria-busy="true">
-        <h2 class="section-title">Advanced Search</h2>
-        
-        <div class="adv-search-container auth-card">
-            <div class="adv-search-section">
-                <span class="adv-search-label">I want to watch a...</span>
-                <div id="type-container" class="pill-grid">
-                    <button type="button" class="pill active" data-id="movie" data-group="type">Movie</button>
-                    <button type="button" class="pill" data-id="tv" data-group="type">TV Show</button>
-                    <button type="button" class="pill" data-id="anime" data-group="type">Anime</button>
-                </div>
+        <main id="adv-search-content" hidden aria-busy="true">
+            <h2 class="section-title" id="adv-search-title">Advanced Search</h2>
 
-                <div id="anime-format-section" class="anime-format-section" style="display: none;">
-                    <span class="adv-search-label anime-format-label">Anime Format</span>
-                    <div id="anime-format-container" class="pill-grid anime-format-grid" role="group" aria-label="Anime Format">
-                        <button type="button" class="pill anime-format-pill active" data-anime-format="movie" aria-pressed="true">Movies</button>
-                        <button type="button" class="pill anime-format-pill active" data-anime-format="tv" aria-pressed="true">TV Shows</button>
+            <div class="adv-search-container">
+                <div class="adv-search-section">
+                    <span class="adv-search-label">I want to watch a...</span>
+                    <div id="type-container" class="pill-grid" role="group" aria-label="Media type">
+                        <button
+                            type="button"
+                            class="pill active"
+                            data-id="movie"
+                            data-group="type"
+                            aria-pressed="true"
+                        >
+                            Movie
+                        </button>
+                        <button
+                            type="button"
+                            class="pill"
+                            data-id="tv"
+                            data-group="type"
+                            aria-pressed="false"
+                        >
+                            TV Show
+                        </button>
+                        <button
+                            type="button"
+                            class="pill"
+                            data-id="anime"
+                            data-group="type"
+                            aria-pressed="false"
+                        >
+                            Anime
+                        </button>
+                    </div>
+
+                    <div
+                        id="anime-format-section"
+                        class="anime-format-section"
+                        style="display: none"
+                    >
+                        <span class="adv-search-label anime-format-label">Anime Format</span>
+                        <div
+                            id="anime-format-container"
+                            class="pill-grid anime-format-grid"
+                            role="group"
+                            aria-label="Anime Format"
+                        >
+                            <button
+                                type="button"
+                                class="pill anime-format-pill active"
+                                data-anime-format="movie"
+                                aria-pressed="true"
+                            >
+                                Movies
+                            </button>
+                            <button
+                                type="button"
+                                class="pill anime-format-pill active"
+                                data-anime-format="tv"
+                                aria-pressed="true"
+                            >
+                                TV Shows
+                            </button>
+                        </div>
                     </div>
                 </div>
-            </div>
 
-            <div class="adv-search-section">
-                <span class="adv-search-label">Must Contain Word(s)</span>
-                <input type="text" id="text-search-input" class="adv-search-input" aria-label="Must Contain Words" placeholder="Search by title or description (e.g. cabin, revenge)...">
-            </div>
+                <div class="adv-search-section">
+                    <span class="adv-search-label">Must Contain Word(s)</span>
+                    <input
+                        type="text"
+                        id="text-search-input"
+                        class="adv-search-input"
+                        aria-label="Must Contain Words"
+                        placeholder="Search by title or description (e.g. cabin, revenge)..."
+                    />
+                </div>
 
-            <div class="adv-search-section" id="duration-section">
-                <span class="adv-search-label" style="margin-bottom: 5px;">Duration</span>
-                
-                <div id="movie-duration-wrapper">
-                    <span class="adv-search-label" style="font-size: 0.75rem; color: #678; margin-top: 10px;">Movies</span>
-                    <div id="movie-duration-container" class="pill-grid">
-                        <button type="button" class="pill" data-id="m30-60" data-min="30" data-max="60" data-group="movie-duration">30 min - 1 hr</button>
-                        <button type="button" class="pill" data-id="m60-90" data-min="60" data-max="90" data-group="movie-duration">1 hr - 1.5 hrs</button>
-                        <button type="button" class="pill" data-id="m90-120" data-min="90" data-max="120" data-group="movie-duration">1.5 hrs - 2 hrs</button>
-                        <button type="button" class="pill" data-id="m120-150" data-min="120" data-max="150" data-group="movie-duration">2 hrs - 2.5 hrs</button>
-                        <button type="button" class="pill" data-id="m150-180" data-min="150" data-max="180" data-group="movie-duration">2.5 hrs - 3 hrs</button>
-                        <button type="button" class="pill" data-id="m180-999" data-min="180" data-max="999" data-group="movie-duration">3+ hrs</button>
+                <div class="adv-search-section" id="duration-section">
+                    <span class="adv-search-label">Duration</span>
+
+                    <div id="movie-duration-wrapper">
+                        <span class="adv-search-sublabel">Movies</span>
+                        <div
+                            id="movie-duration-container"
+                            class="pill-grid"
+                            role="group"
+                            aria-label="Movie duration"
+                        >
+                            <button
+                                type="button"
+                                class="pill"
+                                data-id="m30-60"
+                                data-min="30"
+                                data-max="60"
+                                data-group="movie-duration"
+                            >
+                                30 min - 1 hr
+                            </button>
+                            <button
+                                type="button"
+                                class="pill"
+                                data-id="m60-90"
+                                data-min="60"
+                                data-max="90"
+                                data-group="movie-duration"
+                            >
+                                1 hr - 1.5 hrs
+                            </button>
+                            <button
+                                type="button"
+                                class="pill"
+                                data-id="m90-120"
+                                data-min="90"
+                                data-max="120"
+                                data-group="movie-duration"
+                            >
+                                1.5 hrs - 2 hrs
+                            </button>
+                            <button
+                                type="button"
+                                class="pill"
+                                data-id="m120-150"
+                                data-min="120"
+                                data-max="150"
+                                data-group="movie-duration"
+                            >
+                                2 hrs - 2.5 hrs
+                            </button>
+                            <button
+                                type="button"
+                                class="pill"
+                                data-id="m150-180"
+                                data-min="150"
+                                data-max="180"
+                                data-group="movie-duration"
+                            >
+                                2.5 hrs - 3 hrs
+                            </button>
+                            <button
+                                type="button"
+                                class="pill"
+                                data-id="m180-999"
+                                data-min="180"
+                                data-max="999"
+                                data-group="movie-duration"
+                            >
+                                3+ hrs
+                            </button>
+                        </div>
+                    </div>
+
+                    <div id="tv-duration-wrapper" style="display: none">
+                        <span class="adv-search-sublabel">TV Shows (Avg. Episode)</span>
+                        <div
+                            id="tv-duration-container"
+                            class="pill-grid"
+                            role="group"
+                            aria-label="TV episode duration"
+                        >
+                            <button
+                                type="button"
+                                class="pill"
+                                data-id="t0-10"
+                                data-min="0"
+                                data-max="10"
+                                data-group="tv-duration"
+                            >
+                                0 - 10 mins
+                            </button>
+                            <button
+                                type="button"
+                                class="pill"
+                                data-id="t10-20"
+                                data-min="10"
+                                data-max="20"
+                                data-group="tv-duration"
+                            >
+                                10 - 20 mins
+                            </button>
+                            <button
+                                type="button"
+                                class="pill"
+                                data-id="t20-30"
+                                data-min="20"
+                                data-max="30"
+                                data-group="tv-duration"
+                            >
+                                20 - 30 mins
+                            </button>
+                            <button
+                                type="button"
+                                class="pill"
+                                data-id="t30-40"
+                                data-min="30"
+                                data-max="40"
+                                data-group="tv-duration"
+                            >
+                                30 - 40 mins
+                            </button>
+                            <button
+                                type="button"
+                                class="pill"
+                                data-id="t40-50"
+                                data-min="40"
+                                data-max="50"
+                                data-group="tv-duration"
+                            >
+                                40 - 50 mins
+                            </button>
+                            <button
+                                type="button"
+                                class="pill"
+                                data-id="t50-999"
+                                data-min="50"
+                                data-max="999"
+                                data-group="tv-duration"
+                            >
+                                50+ mins
+                            </button>
+                        </div>
                     </div>
                 </div>
 
-                <div id="tv-duration-wrapper" style="display: none;">
-                     <span class="adv-search-label" style="font-size: 0.75rem; color: #678; margin-top: 15px;">TV Shows (Avg. Episode)</span>
-                     <div id="tv-duration-container" class="pill-grid">
-                        <button type="button" class="pill" data-id="t0-10" data-min="0" data-max="10" data-group="tv-duration">0 - 10 mins</button>
-                        <button type="button" class="pill" data-id="t10-20" data-min="10" data-max="20" data-group="tv-duration">10 - 20 mins</button>
-                        <button type="button" class="pill" data-id="t20-30" data-min="20" data-max="30" data-group="tv-duration">20 - 30 mins</button>
-                        <button type="button" class="pill" data-id="t30-40" data-min="30" data-max="40" data-group="tv-duration">30 - 40 mins</button>
-                        <button type="button" class="pill" data-id="t40-50" data-min="40" data-max="50" data-group="tv-duration">40 - 50 mins</button>
-                        <button type="button" class="pill" data-id="t50-999" data-min="50" data-max="999" data-group="tv-duration">50+ mins</button>
+                <div class="adv-search-section">
+                    <span class="adv-search-label">Release Year</span>
+                    <div class="year-range">
+                        <input
+                            type="number"
+                            id="min-year"
+                            class="adv-search-input"
+                            aria-label="Minimum release year"
+                            placeholder="From (e.g. 1980)"
+                        />
+                        <input
+                            type="number"
+                            id="max-year"
+                            class="adv-search-input"
+                            aria-label="Maximum release year"
+                            placeholder="To (e.g. 2027)"
+                        />
                     </div>
                 </div>
-            </div>
 
-            <div class="adv-search-section">
-                <span class="adv-search-label">Release Year</span>
-                <div style="display: flex; gap: 10px;">
-                    <input type="number" id="min-year" class="adv-search-input" placeholder="From (e.g. 1980)">
-                    <input type="number" id="max-year" class="adv-search-input" placeholder="To (e.g. 2027)">
-                </div>
-            </div>
+                <div class="adv-search-section">
+                    <span class="adv-search-label">Streaming On</span>
+                    <div
+                        id="providers-container"
+                        class="pill-grid"
+                        role="group"
+                        aria-label="Streaming providers"
+                    >
+                        <p class="meta adv-inline-message">Loading providers...</p>
+                    </div>
 
-            <div class="adv-search-section">
-                <span class="adv-search-label">Streaming On</span>
-                <div id="providers-container" class="pill-grid">
-                    <p class="meta" style="margin:0;">Loading providers...</p>
-                </div>
-
-                <div style="margin-top: 12px; display: flex; align-items: center; gap: 8px;">
-                    <input type="checkbox" id="include-free-checkbox" style="width: 15px; height: 15px; accent-color: var(--accent); cursor: pointer;">
-                    <label for="include-free-checkbox" style="font-size: 0.85rem; color: #9ab; cursor: pointer; user-select: none;">
-                        Also include free and ad-supported options
+                    <label class="checkbox-row" for="include-free-checkbox">
+                        <input type="checkbox" id="include-free-checkbox" />
+                        <span>Also include free and ad-supported options</span>
                     </label>
                 </div>
-            </div>
 
-            <div class="adv-search-section">
-                <span class="adv-search-label">Languages</span>
-                
-                <div class="match-toggle-container" style="margin-top: -5px; margin-bottom: 15px;">
-                    <span style="font-size: 0.85rem; color: #fff; font-weight: 500;">Filter Rule:</span>
-                    <div class="segmented-control">
-                        <input type="radio" id="lang-rule-both" name="lang-rule" value="both" checked>
-                        <label for="lang-rule-both">Original Language & Translations</label>
-                        <input type="radio" id="lang-rule-original" name="lang-rule" value="original">
-                        <label for="lang-rule-original">Original Language Only</label>
+                <div class="adv-search-section">
+                    <span class="adv-search-label">Languages</span>
+
+                    <div class="match-toggle-container">
+                        <span class="match-toggle-label">Filter Rule:</span>
+                        <div
+                            class="segmented-control"
+                            role="radiogroup"
+                            aria-label="Language filter rule"
+                        >
+                            <input
+                                type="radio"
+                                id="lang-rule-both"
+                                name="lang-rule"
+                                value="both"
+                                checked
+                            />
+                            <label for="lang-rule-both">Original Language & Translations</label>
+                            <input
+                                type="radio"
+                                id="lang-rule-original"
+                                name="lang-rule"
+                                value="original"
+                            />
+                            <label for="lang-rule-original">Original Language Only</label>
+                        </div>
+                    </div>
+
+                    <div
+                        id="languages-container"
+                        class="pill-grid"
+                        role="group"
+                        aria-label="Languages"
+                    >
+                        <p class="meta adv-inline-message">Loading languages...</p>
                     </div>
                 </div>
 
-                <div id="languages-container" class="pill-grid">
-                    <p class="meta" style="margin:0;">Loading languages...</p>
-                </div>
-            </div>
+                <div class="adv-search-section">
+                    <span class="adv-search-label">Core Genres</span>
 
-            <div class="adv-search-section">
-                <span class="adv-search-label">Core Genres</span>
-                
-                <div class="match-toggle-container" style="margin-top: -5px; margin-bottom: 15px;">
-                    <span style="font-size: 0.85rem; color: #fff; font-weight: 500;">Match Requirement:</span>
-                    <div class="segmented-control">
-                        <input type="radio" id="core-match-any" name="core-genre-logic" value="any" checked>
-                        <label for="core-match-any">Must Include 1+</label>
-                        <input type="radio" id="core-match-all" name="core-genre-logic" value="all">
-                        <label for="core-match-all">Must Include All</label>
+                    <div class="match-toggle-container">
+                        <span class="match-toggle-label">Match Requirement:</span>
+                        <div
+                            class="segmented-control"
+                            role="radiogroup"
+                            aria-label="Core genres match requirement"
+                        >
+                            <input
+                                type="radio"
+                                id="core-match-any"
+                                name="core-genre-logic"
+                                value="any"
+                                checked
+                            />
+                            <label for="core-match-any">Must Include 1+</label>
+                            <input
+                                type="radio"
+                                id="core-match-all"
+                                name="core-genre-logic"
+                                value="all"
+                            />
+                            <label for="core-match-all">Must Include All</label>
+                        </div>
+                    </div>
+
+                    <div
+                        id="core-genres-container"
+                        class="pill-grid"
+                        role="group"
+                        aria-label="Core genres"
+                    >
+                        <p class="meta adv-inline-message">Loading genres...</p>
                     </div>
                 </div>
 
-                <div id="core-genres-container" class="pill-grid">
-                    <p class="meta" style="margin:0;">Loading genres...</p>
+                <div class="adv-search-section">
+                    <span class="adv-search-label">Specific Characters</span>
+                    <input
+                        type="text"
+                        id="character-search-input"
+                        class="adv-search-input"
+                        aria-label="Specific Characters"
+                        placeholder="Search by character name (e.g., Will Byers, Luke Skywalker)..."
+                    />
+                    <p class="meta adv-search-hint">
+                        *Using this filter will search Catalogd's custom database directly.
+                    </p>
                 </div>
-            </div>
 
-            <div class="adv-search-section">
-                <span class="adv-search-label">Specific Characters</span>
-                <input 
-                    type="text" 
-                    id="character-search-input" 
-                    class="adv-search-input" 
-                    aria-label="Specific Characters" 
-                    placeholder="Search by character name (e.g., Will Byers, Luke Skywalker)...">
-                    <p class="meta" style="font-size: 0.75rem; margin-top: 5px;">*Using this filter will search Catalogd's custom database directly.</p>
-            </div>
-
-            <div class="adv-search-section">
-                <span class="adv-search-label">Specific Themes & Tropes</span>
-                <div class="match-toggle-container" style="margin-top: -5px; margin-bottom: 15px;">
-                    <span style="font-size: 0.85rem; color: #fff; font-weight: 500;">Match Requirement:</span>
-                    <div class="segmented-control">
-                        <input type="radio" id="theme-match-any" name="theme-logic" value="any" checked>
-                        <label for="theme-match-any">Must Include 1+</label>
-                        <input type="radio" id="theme-match-all" name="theme-logic" value="all">
-                        <label for="theme-match-all">Must Include All</label>
+                <div class="adv-search-section">
+                    <span class="adv-search-label">Specific Themes &amp; Tropes</span>
+                    <div class="match-toggle-container">
+                        <span class="match-toggle-label">Match Requirement:</span>
+                        <div
+                            class="segmented-control"
+                            role="radiogroup"
+                            aria-label="Theme match requirement"
+                        >
+                            <input
+                                type="radio"
+                                id="theme-match-any"
+                                name="theme-logic"
+                                value="any"
+                                checked
+                            />
+                            <label for="theme-match-any">Must Include 1+</label>
+                            <input
+                                type="radio"
+                                id="theme-match-all"
+                                name="theme-logic"
+                                value="all"
+                            />
+                            <label for="theme-match-all">Must Include All</label>
+                        </div>
                     </div>
+
+                    <input
+                        type="text"
+                        id="genre-search"
+                        class="adv-search-input"
+                        aria-label="Specific Themes"
+                        placeholder="Search themes (e.g. LGBT, Cyberpunk, Zombies)..."
+                    />
+
+                    <div
+                        id="genres-search-results"
+                        class="pill-grid genres-search-results"
+                        role="group"
+                        aria-label="Theme search results"
+                        style="display: none"
+                    ></div>
+
+                    <div
+                        id="genres-selected-container"
+                        class="pill-grid selected-pills-area"
+                        role="group"
+                        aria-label="Selected themes"
+                        style="display: none"
+                    ></div>
                 </div>
 
-                <input type="text" id="genre-search" class="adv-search-input" aria-label="Specific Themes" placeholder="Search themes (e.g. LGBT, Cyberpunk, Zombies)...">
-                
-                <div id="genres-search-results" class="pill-grid" style="display: none; margin-top: 10px;"></div>
-
-                <div id="genres-selected-container" class="pill-grid selected-pills-area" style="display: none; margin-top: 15px;"></div>
+                <button type="button" id="find-matches-btn" class="primary-btn adv-find-btn">
+                    Find Matches
+                </button>
             </div>
 
-            <button id="find-matches-btn" class="primary-btn" style="margin-top: 20px; font-size: 1.1rem; padding: 15px;">
-                Find Matches
-            </button>
-        </div>
+            <app-loader id="adv-search-loader" hidden style="margin-top: 40px">
+                Finding matches...
+            </app-loader>
+            <div id="results-grid" class="grid adv-results-grid" aria-live="polite"></div>
 
-        <app-loader id="adv-search-loader" hidden style="margin-top: 40px;">Finding matches...</app-loader>
-        <div id="results-grid" class="grid" aria-live="polite" style="margin-top: 50px;"></div>
-        
-        <div style="text-align: center;">
-            <button id="load-more-btn" class="secondary-btn" style="display: none; margin: 40px auto 20px; padding: 12px 40px; font-size: 1.1rem;">
-                Load More Matches
-            </button>
-        </div>
-    </main>
+            <div class="load-more-wrap">
+                <button
+                    type="button"
+                    id="load-more-btn"
+                    class="secondary-btn adv-load-more"
+                    style="display: none"
+                >
+                    Load More Matches
+                </button>
+            </div>
+        </main>
 
-    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-    <script type="module" src="js/adv-search.js"></script>
-    <script type="module" src="js/components/AppHeader.js"></script>
-</body>
+        <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+        <script type="module" src="js/adv-search.js"></script>
+        <script type="module" src="js/components/AppHeader.js"></script>
+    </body>
 </html>

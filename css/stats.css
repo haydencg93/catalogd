@@ -1,258 +1,513 @@
+/* =========================================
+   STATS PAGE
+   Centered glass panel with stats cards, chart, and milestones.
+   ========================================= */
+
+body.stats-page {
+    padding: var(--page-gutter);
+}
+
+body.stats-page app-header {
+    margin: calc(var(--page-gutter) * -1) calc(var(--page-gutter) * -1) var(--space-md);
+}
+
+body.stats-page app-header header {
+    padding: 12px max(var(--page-gutter), calc((100% - var(--page-max)) / 2));
+}
+
 .stats-container {
-    max-width: 1000px;
-    margin: 40px auto;
-    padding: 0 20px;
+    width: 100%;
+    max-width: var(--page-max);
+    margin: 0 auto var(--space-lg);
+    padding: 0;
+    box-sizing: border-box;
     text-align: center;
 }
+
+.stats-container .section-title {
+    margin: var(--space-md) 0 var(--space-sm);
+}
+
+/* --- Time depth tabs --- */
+
+.stats-depth-tabs {
+    justify-content: center;
+    max-width: 100%;
+    min-width: 0;
+}
+
+.stats-container .tab-btn {
+    min-height: 44px;
+    color: var(--text-muted);
+}
+
+.stats-container .tab-btn.active {
+    color: var(--text);
+}
+
+/* --- Secondary controls (year / season selects) --- */
 
 .controls-container {
     display: flex;
+    flex-wrap: wrap;
     justify-content: center;
-    gap: 15px;
-    margin: 20px 0;
+    gap: var(--space-sm);
+    margin: var(--space-sm) 0;
 }
 
 .stats-dropdown {
-    background: rgba(255, 255, 255, 0.05);
-    border: 1px solid #2c3440;
-    color: white;
-    padding: 10px 20px;
-    border-radius: 8px;
+    min-height: 44px;
+    padding: 10px 16px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    background: var(--surface-inset);
+    color: var(--text);
     font-family: inherit;
-    font-size: 1rem;
-    outline: none;
+    font-size: var(--text-base);
+    line-height: 1.2;
     cursor: pointer;
+    transition:
+        border-color var(--dur-hover) var(--ease-out),
+        background-color var(--dur-hover) var(--ease-out);
 }
 
 .stats-dropdown:hover {
-    border-color: var(--accent);
+    border-color: var(--border-strong);
+    background: var(--surface-2);
 }
 
 .stats-dropdown option {
-    background: var(--bg);
-    color: white;
+    background: var(--surface-solid);
+    color: var(--text);
 }
 
-.stats-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-    gap: 15px;
-    margin-bottom: 30px;
+/* --- Media type filter --- */
+
+.stats-filter-nav {
+    margin-top: var(--space-sm);
 }
 
-.stats-box {
-    background: rgba(0, 0, 0, 0.2);
-    border: 1px solid var(--glass-border);
-    border-radius: 12px;
-    padding: 20px;
+.stats-container .filter-nav {
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: var(--space-2xs);
+}
+
+.stats-container .filter-btn {
+    min-height: 44px;
+    padding: 8px 16px;
+}
+
+/* --- Main panel (glass level 2) --- */
+
+.stats-panel {
+    width: 100%;
+    max-width: 900px;
+    min-width: 0;
+    margin: 0 auto;
+    padding: clamp(18px, 3vw, 30px);
+    box-sizing: border-box;
+    border: 1px solid var(--glass-2-border);
+    border-radius: var(--radius-lg);
+    background: var(--glass-2-bg);
+    backdrop-filter: blur(var(--glass-2-blur)) saturate(150%);
+    -webkit-backdrop-filter: blur(var(--glass-2-blur)) saturate(150%);
+    box-shadow: var(--shadow-2);
+    text-align: left;
+}
+
+#stats-loader {
+    padding: var(--space-md) 0;
+    color: var(--text-muted);
+    font-size: var(--text-base);
+    line-height: 1.5;
     text-align: center;
 }
 
+#stats-content {
+    display: none; /* JS sets inline display after data loads. */
+}
+
+/* --- Basic stat cards --- */
+
+.stats-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
+    gap: var(--space-sm);
+    margin-bottom: var(--space-md);
+}
+
+.stats-box {
+    min-width: 0;
+    padding: var(--space-sm);
+    border: 1px solid var(--border-soft);
+    border-radius: var(--radius-md);
+    background: var(--surface-inset);
+    text-align: center;
+}
+
+.stats-box-wide {
+    grid-column: 1 / -1;
+}
+
 .stats-box-value {
-    font-size: 2rem;
-    font-weight: 900;
-    color: var(--accent);
     margin-bottom: 5px;
+    color: var(--text-accent);
+    font-size: clamp(1.5rem, 3vw, 2rem);
+    font-weight: 800;
+    line-height: 1.1;
+    letter-spacing: var(--tracking-tight);
+    overflow-wrap: anywhere;
 }
 
 .stats-box-label {
-    font-size: 0.8rem;
-    color: #9ab;
+    color: var(--text-muted);
+    font-size: var(--text-xs);
+    font-weight: 600;
+    line-height: 1.35;
+    letter-spacing: var(--tracking-wide);
     text-transform: uppercase;
-    letter-spacing: 1px;
+    overflow-wrap: anywhere;
 }
 
-/* Stats Content specific overrides */
 .context-box {
     display: flex;
     flex-direction: column;
     justify-content: center;
-    background: rgba(255, 255, 255, 0.03) !important;
+    background: var(--surface-inset);
 }
 
 .context-box .meta {
-    font-size: 0.95rem;
     margin-top: 8px;
+    color: var(--text-soft);
+    font-size: var(--text-sm);
     font-weight: 500;
+    line-height: 1.45;
+    overflow-wrap: anywhere;
 }
 
-/* Make canvas wrapper responsive */
+.stats-container .meta {
+    color: var(--text-muted);
+    font-size: var(--text-sm);
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+}
+
+.stats-container .context-box .meta {
+    color: var(--text-soft);
+}
+
+/* --- Notes and headings --- */
+
+.stats-note {
+    margin: var(--space-lg) 0 0;
+    color: var(--text-muted);
+    font-size: var(--text-sm);
+    line-height: 1.5;
+    text-align: center;
+    overflow-wrap: anywhere;
+}
+
+.stats-note.is-success {
+    color: var(--success);
+}
+
+:root[data-theme="light"] .stats-note.is-success {
+    color: color-mix(in srgb, var(--success) 45%, var(--text));
+}
+
+.stats-subheading {
+    margin: var(--space-lg) 0 var(--space-sm);
+    color: var(--text);
+    font-size: var(--text-xl);
+    font-weight: 700;
+    line-height: 1.25;
+    letter-spacing: var(--tracking-snug);
+}
+
+/* --- Chart --- */
+
 .chart-container {
     position: relative;
     width: 100%;
-    background: rgba(0, 0, 0, 0.2);
-    border: 1px solid var(--glass-border);
-    border-radius: 12px;
-    padding: 20px;
+    min-width: 0;
+    height: 300px;
+    margin: var(--space-lg) 0;
+    padding: var(--space-sm);
     box-sizing: border-box;
+    border: 1px solid var(--border-soft);
+    border-radius: var(--radius-md);
+    background: var(--surface-inset);
 }
 
-/* Milestones UI */
+.chart-container canvas {
+    max-width: 100%;
+}
+
+/* --- Vibe section overrides (shared vibe styles live in index.css) --- */
+
+.stats-container .vibe-title {
+    border-color: var(--glass-1-border);
+    background: var(--surface-solid);
+    color: var(--text-accent);
+    box-shadow: var(--shadow-2);
+    font-weight: 700;
+    letter-spacing: var(--tracking-wide);
+}
+
+.stats-container .vibe-box {
+    height: auto;
+    min-height: 140px;
+    border-color: var(--glass-2-border);
+    border-radius: var(--radius-md);
+    background: var(--surface-inset);
+    box-shadow: var(--shadow-2);
+}
+
+.stats-container .vibe-half {
+    padding: var(--space-sm) 0;
+    background-position: center;
+    background-size: cover;
+}
+
+.stats-container .vibe-half.is-fallback {
+    background: var(--media-fallback);
+}
+
+.stats-container .vibe-text {
+    padding: 0 var(--space-2xs);
+    color: var(--on-accent);
+    overflow-wrap: anywhere;
+}
+
+.vibe-attribution,
+.vibe-attribution-link {
+    position: absolute;
+    right: 8px;
+    bottom: 6px;
+    z-index: 3;
+    padding: 2px 6px;
+    border-radius: 4px;
+    background: var(--scrim);
+    color: var(--on-accent);
+    font-size: var(--text-xs);
+    line-height: 1.2;
+    text-decoration: none;
+    pointer-events: auto;
+}
+
+.vibe-attribution-link:hover,
+.vibe-attribution-link:focus-visible {
+    background: var(--surface-solid);
+    color: var(--text);
+}
+
+/* --- Milestones --- */
+
 .milestone-list {
     display: flex;
     flex-direction: column;
-    gap: 15px;
-    margin-top: 20px;
+    gap: var(--space-sm);
+    margin-top: var(--space-sm);
 }
 
 .milestone-item {
     display: flex;
     align-items: center;
-    gap: 20px;
-    background: rgba(255, 255, 255, 0.03);
-    border: 1px solid var(--glass-border);
-    padding: 15px 20px;
-    border-radius: 12px;
-    transition: transform 0.2s ease, background 0.2s;
+    gap: var(--space-md);
+    padding: var(--space-sm) var(--space-md);
+    border: 1px solid var(--border-soft);
+    border-radius: var(--radius-md);
+    background: var(--surface-inset);
+    transition:
+        transform var(--dur-hover) var(--ease-out),
+        background-color var(--dur-hover) var(--ease-out),
+        border-color var(--dur-hover) var(--ease-out),
+        box-shadow var(--dur-hover) var(--ease-out);
 }
 
-.milestone-item:hover {
-    background: rgba(255, 255, 255, 0.06);
-    transform: translateX(5px);
-    border-color: var(--accent);
+@media (hover: hover) {
+    .milestone-item:hover {
+        transform: translateY(-2px);
+        border-color: var(--text-accent);
+        background: var(--surface-2);
+        box-shadow: 0 10px 24px var(--accent-glow);
+    }
 }
 
 .milestone-badge {
     display: flex;
     align-items: center;
     justify-content: center;
+    flex: 0 0 50px;
     width: 50px;
     height: 50px;
     border-radius: 50%;
-    font-weight: 900;
+    color: var(--media-tag-text);
     font-size: 1.2rem;
-    flex-shrink: 0;
-    box-shadow: 0 4px 10px rgba(0,0,0,0.3);
+    font-weight: 800;
+    line-height: 1;
+    box-shadow: var(--shadow-1);
 }
 
 .milestone-info {
     display: flex;
     flex-direction: column;
     gap: 4px;
+    min-width: 0;
+    text-align: left;
 }
 
 .milestone-text {
-    font-size: 1rem;
     color: var(--text);
+    font-size: var(--text-base);
+    line-height: 1.4;
+    overflow-wrap: anywhere;
 }
 
 .milestone-text strong {
-    color: var(--accent);
+    color: var(--text-accent);
 }
 
 .milestone-title {
-    font-size: 0.9rem;
-    color: #fff;
+    color: var(--text-soft);
+    font-size: var(--text-sm);
+    line-height: 1.4;
+    overflow-wrap: anywhere;
 }
 
-/* --- STATS PAGE MOBILE RESPONSIVENESS (< 768px) --- */
-@media (max-width: 768px) {
+.stats-container .milestone-title .meta {
+    color: var(--text-muted);
+}
+
+/* --- Refresh controls --- */
+
+.stats-refresh {
+    margin-top: var(--space-sm);
+    text-align: center;
+}
+
+.stats-refresh-btn {
+    min-height: 44px;
+    padding: 10px 18px;
+    font-size: var(--text-sm);
+}
+
+.stats-refresh-status {
+    display: none; /* JS sets inline display when a refresh is queued. */
+    margin-top: 6px;
+    font-size: var(--text-xs);
+}
+
+/* --- Reduced motion --- */
+
+@media (prefers-reduced-motion: reduce) {
+    .milestone-item:hover {
+        transform: none;
+    }
+}
+
+/* --- Mobile layout --- */
+
+@media (width <= 768px) {
+    body.stats-page app-header header {
+        padding: 10px var(--page-gutter) 12px;
+    }
+
     .stats-container {
-        margin: 20px auto;
-        padding: 0 10px;
+        margin: var(--space-sm) auto var(--space-md);
     }
 
-    /* 1. Depth-1 Tabs: Horizontal Scroll (Matches Profile Page) */
-    #depth-1-tabs {
-        flex-wrap: nowrap !important;
-        overflow-x: auto !important;
-        justify-content: flex-start !important;
-        gap: 15px !important;
-        padding-bottom: 5px !important;
-        -webkit-overflow-scrolling: touch !important;
-        scrollbar-width: none !important; /* Hides scrollbar in Firefox */
-    }
-    
-    #depth-1-tabs::-webkit-scrollbar {
-        display: none !important; /* Hides scrollbar in Chrome/Safari */
+    /* Time tabs scroll sideways inside their own row, not the page. */
+    .stats-depth-tabs {
+        flex-wrap: nowrap;
+        justify-content: flex-start;
+        gap: var(--space-sm);
+        max-width: 100%;
+        overflow-x: auto;
+        padding-bottom: 5px;
+        -webkit-overflow-scrolling: touch;
+        scrollbar-width: none;
     }
 
-    #depth-1-tabs .tab-btn {
-        flex: 0 0 auto !important;
-        font-size: 0.9rem !important;
-        padding: 8px 0 !important;
+    .stats-depth-tabs::-webkit-scrollbar {
+        display: none;
     }
 
-    /* 2. Controls: Stack Dropdowns */
+    .stats-depth-tabs .tab-btn {
+        flex: 0 0 auto;
+        padding: 8px 4px;
+        font-size: var(--text-sm);
+    }
+
     .controls-container {
         flex-direction: column;
-        gap: 10px;
-        margin: 15px 0;
+        align-items: stretch;
+        gap: var(--space-2xs);
+        margin: var(--space-2xs) 0;
     }
 
     .stats-dropdown {
         width: 100%;
-        text-align: center;
         padding: 12px;
-    }
-
-    /* 3. Filter Nav: Wrap to 3 per row */
-    .stats-container .filter-nav {
-        flex-wrap: wrap;
-        justify-content: center;
-        gap: 10px;
+        text-align: center;
     }
 
     .stats-container .filter-btn {
         flex: 1 1 30%;
-        padding: 8px;
-        font-size: 0.85rem;
+        padding: 8px 6px;
+        font-size: var(--text-sm);
     }
 
-    /* 4. Stats Render Area: Maximize space */
-    #stats-render-area {
-        padding: 20px 15px !important;
-        border-radius: 12px;
+    .stats-panel {
+        padding: var(--space-sm);
+        border-radius: var(--radius-md);
     }
 
-    /* 5. Basic Stats Grid: Keep 2 columns, but scale text */
     .stats-grid {
-        grid-template-columns: repeat(2, 1fr);
-        gap: 10px;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: var(--space-2xs);
     }
 
     .stats-box {
-        padding: 15px 10px;
+        padding: 14px 10px;
     }
 
     .stats-box-value {
         font-size: 1.5rem;
     }
-    
+
     .stats-box-label {
-        font-size: 0.7rem;
+        font-size: 0.6875rem;
     }
 
-    /* Ensure context boxes (like First/Last watch) take full width if needed, 
-       or let them stay in the 2-column flow depending on text length */
     .context-box {
-        grid-column: 1 / -1; /* Forces text-heavy boxes to span full width */
+        grid-column: 1 / -1;
     }
 
-    /* 6. Chart Container: Slightly shorter */
     .chart-container {
-        height: 220px !important; 
-        padding: 10px;
-        margin: 20px 0;
+        height: 220px;
+        margin: var(--space-md) 0;
+        padding: var(--space-2xs);
     }
 
-    /* 7. Milestones: Tighter layout */
     .milestone-item {
-        padding: 12px 15px;
-        gap: 15px;
+        gap: var(--space-sm);
+        padding: var(--space-sm);
     }
 
     .milestone-badge {
+        flex-basis: 40px;
         width: 40px;
         height: 40px;
-        font-size: 1rem;
+        font-size: var(--text-base);
     }
 
     .milestone-text {
-        font-size: 0.9rem;
+        font-size: var(--text-sm);
     }
-    
+
     .milestone-title {
-        font-size: 0.85rem;
+        font-size: var(--text-xs);
     }
 }

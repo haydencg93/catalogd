@@ -1,143 +1,262 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Catalogd | List Details</title>
-    <script src="js/core/theme-init.js"></script>
-    <link rel="stylesheet" href="css/index.css">
-    <link rel="stylesheet" href="css/profile.css">
-    <link rel="stylesheet" href="css/details.css">
-    <link rel="stylesheet" href="css/list-details.css">
-    <link rel="icon" type="image/x-icon" href="assets/catalogdFavicon.png" />
-    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@800&display=swap" rel="stylesheet">
-</head>
-<body>
-    <app-header></app-header>
+    <head>
+        <meta charset="UTF-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+        <title>Catalogd | List Details</title>
+        <script src="js/core/theme-init.js"></script>
+        <link rel="stylesheet" href="css/index.css" />
+        <link rel="stylesheet" href="css/profile.css" />
+        <link rel="stylesheet" href="css/details.css" />
+        <link rel="stylesheet" href="css/list-details.css" />
+        <link rel="icon" type="image/x-icon" href="assets/catalogdFavicon.png" />
+        <link
+            href="https://fonts.googleapis.com/css2?family=Outfit:wght@800&display=swap"
+            rel="stylesheet"
+        />
+    </head>
+    <body class="list-details-page">
+        <app-header></app-header>
 
-    <app-loader id="list-details-page-loader" class="index-feed-loading page-loader">Unpacking your list...</app-loader>
+        <app-loader id="list-details-page-loader" class="index-feed-loading page-loader">
+            Unpacking your list...
+        </app-loader>
 
-    <main id="list-details-content" class="profile-container" hidden aria-busy="true">
-        <div class="list-header-info">
-            <div class="header-top-row" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 15px;">
-                <div class="header-titles">
-                    <h1 id="list-name">Loading List...</h1>
-                    <p id="list-desc" class="meta">Manage your collection below.</p>
-                </div>
+        <main id="list-details-content" class="profile-container" hidden aria-busy="true">
+            <div class="list-header-info">
+                <div class="header-top-row">
+                    <div class="header-titles">
+                        <h1 id="list-name">Loading List...</h1>
+                        <p id="list-desc" class="meta">Manage your collection below.</p>
+                    </div>
 
-                <div class="list-controls" style="display: flex; gap: 10px;">
-                    <button id="open-collab-modal-btn" class="secondary-btn" style="display:none;">Collaborators</button>
-                    <button id="edit-list-btn" class="secondary-btn" style="display:none;">Edit List</button>
-                </div>
-            </div>
-        </div>
-
-        <div id="edit-list-modal" class="modal">
-            <div class="modal-content social-modal-content" style="max-width: 450px;">
-                <div class="modal-header">
-                    <h2>Edit List</h2>
-                    <button class="close-btn" id="close-edit-list-modal">×</button>
-                </div>
-                
-                <div class="input-group">
-                    <label style="color:#9ab; font-size:0.9rem; display:block; margin-bottom:5px;">List Name</label>
-                    <input type="text" id="edit-list-name" style="width: 100%; box-sizing: border-box;">
-                </div>
-                
-                <div class="input-group" style="margin-top: 15px;">
-                    <label style="color:#9ab; font-size:0.9rem; display:block; margin-bottom:5px;">Description</label>
-                    <textarea id="edit-list-desc" placeholder="What is this list about?" style="width: 100%; box-sizing: border-box; background: #14181c; border: 1px solid #2c3440; border-radius: 8px; color: white; padding: 12px; font-family: inherit; resize: vertical; min-height: 80px;"></textarea>
-                </div>
-                
-                <div class="input-group" style="margin-top: 15px;">
-                    <label style="color:#9ab; font-size:0.9rem; display:block; margin-bottom:5px;">Privacy</label>
-                    <select id="edit-visibility-select" style="width: 100%; background: #14181c; border: 1px solid #2c3440; border-radius: 8px; color: white; padding: 12px;">
-                        <option value="true">Public</option>
-                        <option value="false">Private</option>
-                    </select>
-                </div>
-                
-                <div class="input-group" style="display: flex; align-items: center; gap: 10px; margin-top: 20px; background: rgba(255,255,255,0.03); padding: 15px; border-radius: 8px;">
-                    <input type="checkbox" id="edit-ranked-toggle" style="width: 18px; height: 18px; accent-color: var(--accent); margin: 0; cursor: pointer;">
-                    <div>
-                        <label for="edit-ranked-toggle" style="margin: 0; cursor: pointer; font-weight: bold; color: white;">Ranked List</label>
-                        <div style="font-size: 0.8rem; color: #9ab; margin-top: 3px;">Display numbers on posters and allow manual sorting.</div>
+                    <div class="list-controls">
+                        <button
+                            type="button"
+                            id="open-collab-modal-btn"
+                            class="secondary-btn"
+                            aria-haspopup="dialog"
+                            aria-controls="collab-modal"
+                        >
+                            Collaborators
+                        </button>
+                        <button
+                            type="button"
+                            id="edit-list-btn"
+                            class="secondary-btn"
+                            aria-haspopup="dialog"
+                            aria-controls="edit-list-modal"
+                        >
+                            Edit List
+                        </button>
                     </div>
                 </div>
+            </div>
 
-                <div id="edit-tier-colors-section" style="display: none; margin-top: 20px; background: rgba(255,255,255,0.03); padding: 15px; border-radius: 8px;">
-                    <label style="color:#9ab; font-size:0.9rem; display:block; margin-bottom:10px; font-weight:bold;">Tier Colors</label>
-                    <div id="tier-colors-container" style="display: flex; flex-direction: column; gap: 8px;"></div>
+            <div id="edit-list-modal" class="modal">
+                <div
+                    class="modal-content social-modal-content list-modal-content"
+                    role="dialog"
+                    aria-modal="true"
+                    aria-labelledby="edit-list-title"
+                >
+                    <div class="modal-header">
+                        <h2 id="edit-list-title">Edit List</h2>
+                        <button
+                            type="button"
+                            class="close-btn"
+                            id="close-edit-list-modal"
+                            aria-label="Close edit list"
+                        >
+                            ×
+                        </button>
+                    </div>
+
+                    <div class="input-group">
+                        <label for="edit-list-name">List Name</label>
+                        <input type="text" id="edit-list-name" autocomplete="off" />
+                    </div>
+
+                    <div class="input-group">
+                        <label for="edit-list-desc">Description</label>
+                        <textarea
+                            id="edit-list-desc"
+                            placeholder="What is this list about?"
+                        ></textarea>
+                    </div>
+
+                    <div class="input-group">
+                        <label for="edit-visibility-select">Privacy</label>
+                        <select id="edit-visibility-select">
+                            <option value="true">Public</option>
+                            <option value="false">Private</option>
+                        </select>
+                    </div>
+
+                    <div class="input-group input-group--toggle">
+                        <input type="checkbox" id="edit-ranked-toggle" />
+                        <div>
+                            <label for="edit-ranked-toggle" class="toggle-title">Ranked List</label>
+                            <p class="toggle-hint">
+                                Display numbers on posters and allow manual sorting.
+                            </p>
+                        </div>
+                    </div>
+
+                    <div id="edit-tier-colors-section" class="tier-colors-section">
+                        <p class="tier-colors-title">Tier Colors</p>
+                        <div id="tier-colors-container" class="tier-colors-list"></div>
+                    </div>
+
+                    <button
+                        type="button"
+                        id="save-list-edits-btn"
+                        class="primary-btn list-modal-action"
+                    >
+                        Save Changes
+                    </button>
+                    <button
+                        type="button"
+                        id="delete-list-btn"
+                        class="danger-btn list-modal-action list-modal-delete"
+                    >
+                        Delete List
+                    </button>
                 </div>
-                
-                <button id="save-list-edits-btn" class="primary-btn" style="margin-top: 25px; width: 100%;">Save Changes</button>
-                <button id="delete-list-btn" class="danger-btn" style="margin-top: 10px; width: 100%; display: none;">Delete List</button>
             </div>
-        </div>
 
-        <section id="add-to-list-section" class="search-container">
-            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
-                <h3 style="margin: 0;">Add to List</h3>
-                <button id="open-custom-card-modal" class="secondary-btn" style="padding: 6px 12px; font-size: 0.85rem; width: auto; margin: 0;">+ Custom Card</button>
-            </div>
-            <input type="text" id="list-search-input" placeholder="Search for something to add...">
-            <div id="search-results" class="search-results-dropdown"></div>
-        </section>
-
-        <h2>Items in this List</h2>
-        <div id="reorder-controls-container" style="margin-bottom: 20px; display: flex; gap: 10px;">
-            <button id="manage-order-btn" class="secondary-btn" style="display:none;">Reorder Items</button>
-            <button id="save-order-btn" class="primary-btn" style="display:none;">Save Order</button>
-        </div>
-
-        <div id="list-content" class="list-items-grid">
-            <p class="meta">No items in this list yet.</p>
-        </div>
-
-        <div id="custom-card-modal" class="modal">
-            <div class="modal-content social-modal-content" style="max-width: 400px;">
-                <div class="modal-header">
-                    <h2>Add Custom Card</h2>
-                    <button class="close-btn" id="close-custom-card-modal">×</button>
+            <section id="add-to-list-section" class="search-container">
+                <div class="list-add-header">
+                    <h3>Add to List</h3>
+                    <button
+                        type="button"
+                        id="open-custom-card-modal"
+                        class="secondary-btn"
+                        aria-haspopup="dialog"
+                        aria-controls="custom-card-modal"
+                    >
+                        + Custom Card
+                    </button>
                 </div>
-                <div class="input-group">
-                    <input type="text" id="custom-card-name" placeholder="Name" style="width: 100%; box-sizing: border-box; margin-bottom: 10px;">
-                    <input type="text" id="custom-card-img" placeholder="Image URL (Optional)" style="width: 100%; box-sizing: border-box; margin-bottom: 10px;">
-                    <label style="color:#9ab; font-size:0.9rem; display:block; margin-bottom:5px;">Type</label>
-                    <select id="custom-card-type" style="width: 100%; box-sizing: border-box; background: #14181c; border: 1px solid #2c3440; border-radius: 8px; color: white; padding: 12px; margin-bottom: 20px;">
-                        <option value="movie">Movie</option>
-                        <option value="tv">TV Show</option>
-                        <option value="book">Book</option>
-                        <option value="album">Music</option>
-                        <option value="youtube">YouTube</option>
-                        <option value="actor">Cast</option>
-                        <option value="crew">Crew</option>
-                        <option value="character">Character</option>
-                        <option value="author">Author</option>
-                        <option value="artist">Artist</option>
-                        <option value="other">Other</option>
-                    </select>
-                    <button id="submit-custom-card" class="primary-btn" style="width: 100%;">Add Card</button>
+                <input
+                    type="text"
+                    id="list-search-input"
+                    placeholder="Search for something to add..."
+                    aria-label="Search for something to add"
+                    autocomplete="off"
+                />
+                <div
+                    id="search-results"
+                    class="search-results-dropdown"
+                    aria-label="Search results"
+                ></div>
+            </section>
+
+            <h2>Items in this List</h2>
+            <div id="reorder-controls-container" class="reorder-actions">
+                <button type="button" id="manage-order-btn" class="secondary-btn">
+                    Reorder Items
+                </button>
+                <button type="button" id="save-order-btn" class="primary-btn">Save Order</button>
+            </div>
+
+            <div id="list-content" class="list-items-grid">
+                <p class="meta">No items in this list yet.</p>
+            </div>
+
+            <div id="custom-card-modal" class="modal">
+                <div
+                    class="modal-content social-modal-content list-modal-content list-modal-content--small"
+                    role="dialog"
+                    aria-modal="true"
+                    aria-labelledby="custom-card-title"
+                >
+                    <div class="modal-header">
+                        <h2 id="custom-card-title">Add Custom Card</h2>
+                        <button
+                            type="button"
+                            class="close-btn"
+                            id="close-custom-card-modal"
+                            aria-label="Close add custom card"
+                        >
+                            ×
+                        </button>
+                    </div>
+                    <div class="input-group">
+                        <input
+                            type="text"
+                            id="custom-card-name"
+                            placeholder="Name"
+                            aria-label="Custom card name"
+                            autocomplete="off"
+                        />
+                        <input
+                            type="text"
+                            id="custom-card-img"
+                            placeholder="Image URL (Optional)"
+                            aria-label="Custom card image URL"
+                            autocomplete="off"
+                        />
+                        <label for="custom-card-type">Type</label>
+                        <select id="custom-card-type">
+                            <option value="movie">Movie</option>
+                            <option value="tv">TV Show</option>
+                            <option value="book">Book</option>
+                            <option value="album">Music</option>
+                            <option value="youtube">YouTube</option>
+                            <option value="actor">Cast</option>
+                            <option value="crew">Crew</option>
+                            <option value="character">Character</option>
+                            <option value="author">Author</option>
+                            <option value="artist">Artist</option>
+                            <option value="other">Other</option>
+                        </select>
+                        <button type="button" id="submit-custom-card" class="primary-btn">
+                            Add Card
+                        </button>
+                    </div>
                 </div>
             </div>
-        </div>
 
-        <div id="collab-modal" class="modal-overlay" style="display:none;">
-        <div class="auth-card">
-            <button class="close-btn" id="close-collab-modal">×</button>
-            <h3 style="margin-top: 0;">Collaborators</h3>
-            <div id="collab-list" style="margin-top: 15px; margin-bottom: 15px;"></div>
-            <div class="input-group">
-                <input type="text" id="collab-username" placeholder="Enter username to invite" style="width: 100%; box-sizing: border-box;">
-                <button id="add-collab-btn" class="primary-btn" style="margin-top: 10px; width: 100%;">Add Collaborator</button>
+            <div id="collab-modal" class="modal-overlay">
+                <div
+                    class="auth-card list-collab-card"
+                    role="dialog"
+                    aria-modal="true"
+                    aria-labelledby="collab-title"
+                >
+                    <button
+                        type="button"
+                        class="close-btn"
+                        id="close-collab-modal"
+                        aria-label="Close collaborators"
+                    >
+                        ×
+                    </button>
+                    <h3 id="collab-title">Collaborators</h3>
+                    <div id="collab-list"></div>
+                    <div class="input-group">
+                        <input
+                            type="text"
+                            id="collab-username"
+                            placeholder="Enter username to invite"
+                            aria-label="Username to invite"
+                            autocomplete="off"
+                        />
+                        <button
+                            type="button"
+                            id="add-collab-btn"
+                            class="primary-btn collab-add-btn"
+                        >
+                            Add Collaborator
+                        </button>
+                    </div>
+                </div>
             </div>
-        </div>
-    </div>
-    
-    </main>
-    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-    <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.0/Sortable.min.js"></script>
-    <script type="module" src="js/list-details.js"></script>
-    <script type="module" src="js/components/AppHeader.js"></script>
-</body>
+        </main>
+        <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+        <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.0/Sortable.min.js"></script>
+        <script type="module" src="js/list-details.js"></script>
+        <script type="module" src="js/components/AppHeader.js"></script>
+    </body>
 </html>

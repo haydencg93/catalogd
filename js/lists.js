@@ -1,32 +1,50 @@
 // Import necessary modules and functions
-import { loadConfig } from './core/config.js';
-import { getSupabaseClient } from './core/supabase.js';
-import './components/AppLoader.js';
-import { normalizeOpenLibraryId } from './core/media.js';
-import { processFetchedLists, filterListsByCategory } from './logic/lists-logic.js';
-import { withSectionLoader } from './core/utils.js';
+import { loadConfig } from "./core/config.js";
+import { getSupabaseClient } from "./core/supabase.js";
+import "./components/AppLoader.js";
+import { normalizeOpenLibraryId } from "./core/media.js";
+import { processFetchedLists, filterListsByCategory } from "./logic/lists-logic.js";
+import { withSectionLoader } from "./core/utils.js";
+
+// Transparent 1x1 GIF. The CSS background shows the themed fallback art.
+const FALLBACK_IMG =
+    "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
 
 // Load configuration and initialize Supabase client
-let PROXY_URL = '';
+let PROXY_URL = "";
 let supabaseClient = null;
 
 // Global vars
 let allFetchedLists = [];
-let currentListTab = 'owned';
+let currentListTab = "owned";
 let isManagingLists = false;
 let listsSortableInstance = null;
 let listOwnerId = null;
 let isViewerOwner = false;
 const customImgsMap = new Map();
-const listsLoader = document.getElementById('lists-page-loader');
-const listsContent = document.getElementById('lists-content');
-const listsSectionLoader = document.getElementById('lists-section-loader');
+const listsLoader = document.getElementById("lists-page-loader");
+const listsContent = document.getElementById("lists-content");
+const listsSectionLoader = document.getElementById("lists-section-loader");
 
 const LIST_TAB_MESSAGES = {
-    owned: 'Gathering your owned lists...',
-    shared: 'Gathering lists shared with you...',
-    tier: 'Gathering your tier lists...',
+    owned: "Gathering your owned lists...",
+    shared: "Gathering lists shared with you...",
+    tier: "Gathering your tier lists...",
 };
+
+function escapeHtml(value) {
+    return String(value ?? "").replace(
+        /[&<>"']/g,
+        (char) =>
+            ({
+                "&": "&amp;",
+                "<": "&lt;",
+                ">": "&gt;",
+                '"': "&quot;",
+                "'": "&#39;",
+            })[char],
+    );
+}
 
 // ----------------------------------------
 // Initialization
@@ -35,104 +53,115 @@ async function loadLists() {
     const config = await loadConfig();
     PROXY_URL = config.proxy_url;
     supabaseClient = await getSupabaseClient();
-    await customElements.whenDefined('app-header');
-    await document.querySelector('app-header').initializeAuth(supabaseClient);
+    await customElements.whenDefined("app-header");
+    await document.querySelector("app-header").initializeAuth(supabaseClient);
 
     const params = new URLSearchParams(window.location.search);
-    const urlId = params.get('id');
-    const { data: { session } } = await supabaseClient.auth.getSession();
+    const urlId = params.get("id");
+    const {
+        data: { session },
+    } = await supabaseClient.auth.getSession();
     const currentUserId = session?.user?.id;
 
     listOwnerId = urlId || currentUserId;
-    isViewerOwner = (listOwnerId === currentUserId);
+    isViewerOwner = listOwnerId === currentUserId;
 
     if (!listOwnerId) {
-        window.location.href = 'index.html';
+        window.location.href = "index.html";
         return;
     }
 
     if (!isViewerOwner) {
         // 1. Update the page heading to show it's another user's collection
-        const pageTitle = document.querySelector('h1');
+        const pageTitle = document.querySelector("h1");
         if (pageTitle) pageTitle.textContent = "Shared Lists";
 
         // 2. Hide the creation panel since visitors can't make lists for other users
-        const createSection = document.querySelector('.create-list-section');
-        if (createSection) createSection.style.display = 'none';
+        const createSection = document.querySelector(".create-list-section");
+        if (createSection) createSection.style.display = "none";
 
         // 3. Hide any reordering/management controls
-        const manageBtn = document.getElementById('manage-lists-btn');
-        if (manageBtn) manageBtn.style.display = 'none';
+        const manageBtn = document.getElementById("manage-lists-btn");
+        if (manageBtn) manageBtn.style.display = "none";
     } else {
         // Standard owner adjustments
-        const pageTitle = document.querySelector('h1');
+        const pageTitle = document.querySelector("h1");
         if (pageTitle) pageTitle.textContent = "My Lists";
-        
-        const createSection = document.querySelector('.create-list-section');
-        if (createSection) createSection.style.display = 'block';
+
+        const createSection = document.querySelector(".create-list-section");
+        if (createSection) createSection.style.display = "block";
     }
 
-    const backToProfileBtn = document.getElementById('back-to-profile-btn');
+    const backToProfileBtn = document.getElementById("back-to-profile-btn");
     if (backToProfileBtn) {
-        backToProfileBtn.removeAttribute('onclick'); 
-        backToProfileBtn.onclick = () => window.location.href = `profile.html?id=${listOwnerId}`;
+        backToProfileBtn.removeAttribute("onclick");
+        backToProfileBtn.onclick = () => (window.location.href = `profile.html?id=${listOwnerId}`);
     }
 
-    const createSection = document.querySelector('.create-list-section');
-    const pageTitle = document.querySelector('h1');
-    const manageListsBtn = document.getElementById('manage-lists-btn');
-    const saveListsBtn = document.getElementById('save-lists-order-btn');
+    const createSection = document.querySelector(".create-list-section");
+    const pageTitle = document.querySelector("h1");
+    const manageListsBtn = document.getElementById("manage-lists-btn");
+    const saveListsBtn = document.getElementById("save-lists-order-btn");
 
     if (isViewerOwner) {
         pageTitle.textContent = "My Lists";
-        if (createSection) createSection.style.display = 'block';
-        manageListsBtn.style.display = 'inline-block';
-        document.getElementById('create-list-btn').onclick = () => createList(currentUserId);
+        if (createSection) createSection.style.display = "block";
+        manageListsBtn.style.display = "inline-block";
+        document.getElementById("create-list-btn").onclick = () => createList(currentUserId);
     } else {
-        if (createSection) createSection.style.display = 'none';
-        manageListsBtn.style.display = 'none';
-        
-        const { data: profile } = await supabaseClient.from('profiles').select('display_name').eq('id', listOwnerId).single();
+        if (createSection) createSection.style.display = "none";
+        manageListsBtn.style.display = "none";
+
+        const { data: profile } = await supabaseClient
+            .from("profiles")
+            .select("display_name")
+            .eq("id", listOwnerId)
+            .single();
         pageTitle.textContent = profile ? `${profile.display_name}'s Lists` : "Lists";
 
-        const navActions = document.querySelector('.nav-actions');
-        if (navActions && !document.getElementById('context-profile-btn')) {
-            const contextBtn = document.createElement('button');
-            contextBtn.id = 'context-profile-btn';
-            contextBtn.className = 'secondary-btn';
-            contextBtn.style.marginRight = '10px';
-            contextBtn.textContent = profile ? `← ${profile.display_name}'s Profile` : '← Back to Profile';
-            contextBtn.onclick = () => window.location.href = `profile.html?id=${listOwnerId}`;
+        const navActions = document.querySelector(".nav-actions");
+        if (navActions && !document.getElementById("context-profile-btn")) {
+            const contextBtn = document.createElement("button");
+            contextBtn.id = "context-profile-btn";
+            contextBtn.type = "button";
+            contextBtn.className = "secondary-btn context-profile-btn";
+            contextBtn.textContent = profile
+                ? `← ${profile.display_name}'s Profile`
+                : "← Back to Profile";
+            contextBtn.onclick = () => (window.location.href = `profile.html?id=${listOwnerId}`);
             navActions.prepend(contextBtn);
         }
     }
 
-    const { data: customImgs } = await supabaseClient.from('custom_imgs').select('*').eq('user_id', listOwnerId);
+    const { data: customImgs } = await supabaseClient
+        .from("custom_imgs")
+        .select("*")
+        .eq("user_id", listOwnerId);
     if (customImgs) {
-        customImgs.forEach(img => customImgsMap.set(`${img.media_type}_${img.media_id}`, img));
+        customImgs.forEach((img) => customImgsMap.set(`${img.media_type}_${img.media_id}`, img));
     }
 
     // Reorder Button Logic
     manageListsBtn.onclick = () => {
         isManagingLists = true;
-        manageListsBtn.style.display = 'none';
-        saveListsBtn.style.display = 'inline-block';
+        manageListsBtn.style.display = "none";
+        saveListsBtn.style.display = "inline-block";
         renderFilteredLists();
     };
 
     saveListsBtn.onclick = async () => {
-        saveListsBtn.textContent = 'Saving...';
+        saveListsBtn.textContent = "Saving...";
         saveListsBtn.disabled = true;
         try {
             await saveListsOrder();
             isManagingLists = false;
-            saveListsBtn.style.display = 'none';
-            manageListsBtn.style.display = 'inline-block';
+            saveListsBtn.style.display = "none";
+            manageListsBtn.style.display = "inline-block";
             renderFilteredLists();
         } catch (err) {
-            alert('Error saving order: ' + err.message);
+            alert(`Error saving order: ${err.message}`);
         } finally {
-            saveListsBtn.textContent = 'Save Order';
+            saveListsBtn.textContent = "Save Order";
             saveListsBtn.disabled = false;
         }
     };
@@ -144,38 +173,49 @@ async function loadLists() {
 // Data Fetching
 // ----------------------------------------
 async function fetchUserLists(userId, currentUserId) {
-    const container = document.getElementById('lists-container');
-    
+    const container = document.getElementById("lists-container");
+
     try {
         const { data: ownedLists, error: ownedError } = await supabaseClient
-            .from('media_lists')
-            .select('*, list_items(media_id, media_type, added_at, tier_rank, custom_image_url, media_title)')
-            .eq('user_id', listOwnerId);
+            .from("media_lists")
+            .select(
+                "*, list_items(media_id, media_type, added_at, tier_rank, custom_image_url, media_title)",
+            )
+            .eq("user_id", listOwnerId);
 
         const { data: collabRecords, error: collabError } = await supabaseClient
-            .from('list_collaborators')
-            .select('list_id, media_lists(*, list_items(media_id, media_type, added_at, tier_rank, custom_image_url, media_title))')
-            .eq('user_id', userId);
+            .from("list_collaborators")
+            .select(
+                "list_id, media_lists(*, list_items(media_id, media_type, added_at, tier_rank, custom_image_url, media_title))",
+            )
+            .eq("user_id", userId);
 
-        if (ownedError || collabError) throw (ownedError || collabError);
+        if (ownedError || collabError) throw ownedError || collabError;
 
         let visitorCollabs = new Set();
         if (!isViewerOwner && currentUserId) {
             const { data: vc } = await supabaseClient
-                .from('list_collaborators')
-                .select('list_id')
-                .eq('user_id', currentUserId);
-            if (vc) visitorCollabs = new Set(vc.map(c => c.list_id));
+                .from("list_collaborators")
+                .select("list_id")
+                .eq("user_id", currentUserId);
+            if (vc) visitorCollabs = new Set(vc.map((c) => c.list_id));
         }
 
         // Delegate to pure logic function
-        allFetchedLists = processFetchedLists(ownedLists, collabRecords, listOwnerId, currentUserId, visitorCollabs, isViewerOwner);
+        allFetchedLists = processFetchedLists(
+            ownedLists,
+            collabRecords,
+            listOwnerId,
+            currentUserId,
+            visitorCollabs,
+            isViewerOwner,
+        );
 
         await applyListFilter(currentListTab, { showLoader: false });
-
     } catch (err) {
         console.error("Critical Fetch Error:", err);
-        container.innerHTML = "<p class='meta' style='color:red;'>Error loading lists. Permission denied.</p>";
+        container.innerHTML =
+            "<p class='meta lists-message is-error'>Error loading lists. Permission denied.</p>";
     }
 }
 
@@ -186,18 +226,14 @@ async function applyListFilter(category, { showLoader = true } = {}) {
     currentListTab = category;
 
     // Update Tab UI
-    document.querySelectorAll('#lists-filter-nav .filter-btn').forEach(btn => {
-        btn.classList.remove('active');
-        const btnText = btn.textContent.toLowerCase();
-        if ((category === 'owned' && btnText === 'owned') ||
-            (category === 'shared' && btnText === 'shared with me') ||
-            (category === 'tier' && btnText === 'tier lists')) {
-            btn.classList.add('active');
-        }
+    document.querySelectorAll("#lists-filter-nav .filter-btn").forEach((btn) => {
+        const isActive = btn.dataset.listFilter === category;
+        btn.classList.toggle("active", isActive);
+        btn.setAttribute("aria-pressed", String(isActive));
     });
 
-    const container = document.getElementById('lists-container');
-    const message = LIST_TAB_MESSAGES[category] || 'Gathering your lists...';
+    const container = document.getElementById("lists-container");
+    const message = LIST_TAB_MESSAGES[category] || "Gathering your lists...";
 
     if (!showLoader) {
         await renderFilteredLists(() => true);
@@ -222,8 +258,6 @@ window.filterLists = async (category) => {
 // ----------------------------------------
 // UI Rendering
 // ----------------------------------------
-const PREVIEW_POSTER_FALLBACK = 'https://placehold.co/500x750/1b2228/9ab?text=No+Image';
-
 const PREVIEW_FETCH_TIMEOUT_MS = 8000;
 
 async function fetchPreviewJson(url) {
@@ -235,26 +269,40 @@ async function fetchPreviewJson(url) {
 }
 
 async function resolvePreviewPoster(item) {
-    let posterUrl = PREVIEW_POSTER_FALLBACK;
+    let posterUrl = FALLBACK_IMG;
     try {
-        if (item.media_type === 'book') {
-            const res = await fetchPreviewJson(`https://openlibrary.org${normalizeOpenLibraryId(item.media_id)}.json`);
-            if (res.covers) posterUrl = `https://covers.openlibrary.org/b/id/${res.covers[0]}-S.jpg`;
-        } else if (item.media_type === 'youtube') {
-            const res = await fetchPreviewJson(`https://www.youtube.com/oembed?url=${encodeURIComponent(`https://www.youtube.com/watch?v=${item.media_id}`)}&format=json`);
+        if (item.media_type === "book") {
+            const res = await fetchPreviewJson(
+                `https://openlibrary.org${normalizeOpenLibraryId(item.media_id)}.json`,
+            );
+            if (res.covers)
+                posterUrl = `https://covers.openlibrary.org/b/id/${res.covers[0]}-S.jpg`;
+        } else if (item.media_type === "youtube") {
+            const res = await fetchPreviewJson(
+                `https://www.youtube.com/oembed?url=${encodeURIComponent(`https://www.youtube.com/watch?v=${item.media_id}`)}&format=json`,
+            );
             if (res.thumbnail_url) posterUrl = res.thumbnail_url;
-        } else if (item.media_type === 'album') {
+        } else if (item.media_type === "album") {
             const decodedId = decodeURIComponent(item.media_id);
-            const [artist, albumName] = decodedId.split('|||');
-            const res = await fetchPreviewJson(`${PROXY_URL}/api/music?method=getAlbum&artist=${encodeURIComponent(artist)}&album=${encodeURIComponent(albumName)}`);
-            if (res.album?.image?.[3]['#text']) posterUrl = res.album.image[3]['#text'];
-        } else if (item.media_type === 'movie' || item.media_type === 'tv') {
-            const res = await fetchPreviewJson(`${PROXY_URL}/api/tmdb/${item.media_type}/${item.media_id}`);
+            const [artist, albumName] = decodedId.split("|||");
+            const res = await fetchPreviewJson(
+                `${PROXY_URL}/api/music?method=getAlbum&artist=${encodeURIComponent(artist)}&album=${encodeURIComponent(albumName)}`,
+            );
+            if (res.album?.image?.[3]["#text"]) posterUrl = res.album.image[3]["#text"];
+        } else if (item.media_type === "movie" || item.media_type === "tv") {
+            const res = await fetchPreviewJson(
+                `${PROXY_URL}/api/tmdb/${item.media_type}/${item.media_id}`,
+            );
             if (res.poster_path) posterUrl = `https://image.tmdb.org/t/p/w185${res.poster_path}`;
-        } else if (['character', 'author', 'artist'].includes(item.media_type) || (item.media_type === 'person' && !/^\d+$/.test(item.media_id))) {
-            posterUrl = item.custom_image_url || `https://ui-avatars.com/api/?name=${encodeURIComponent(item.media_title || item.media_id)}&background=1b2228&color=9ab`;
+        } else if (
+            ["character", "author", "artist"].includes(item.media_type) ||
+            (item.media_type === "person" && !/^\d+$/.test(item.media_id))
+        ) {
+            posterUrl = item.custom_image_url || FALLBACK_IMG;
         }
-    } catch (e) { console.warn("Poster fetch failed", e); }
+    } catch (e) {
+        console.warn("Poster fetch failed", e);
+    }
 
     const customArt = customImgsMap.get(`${item.media_type}_${String(item.media_id)}`);
     if (customArt && customArt.custom_poster) {
@@ -270,7 +318,7 @@ function loadPreviewPoster(item) {
     if (!previewPosterCache.has(key)) {
         const pending = resolvePreviewPoster(item).then((posterUrl) => {
             // Do not cache failures, so the next render can retry them.
-            if (!posterUrl || posterUrl === PREVIEW_POSTER_FALLBACK) {
+            if (!posterUrl || posterUrl === FALLBACK_IMG) {
                 previewPosterCache.delete(key);
             }
             return posterUrl;
@@ -281,7 +329,7 @@ function loadPreviewPoster(item) {
 }
 
 async function renderFilteredLists(isCurrent = () => true) {
-    const container = document.getElementById('lists-container');
+    const container = document.getElementById("lists-container");
 
     if (!isCurrent()) return;
 
@@ -295,13 +343,14 @@ async function renderFilteredLists(isCurrent = () => true) {
 
     if (filtered.length === 0) {
         if (isCurrent()) {
-            container.innerHTML = "<p class='meta'>No lists found in this category.</p>";
+            container.innerHTML =
+                "<p class='meta lists-message'>No lists found in this category.</p>";
         }
         return;
     }
 
     if (!isCurrent()) return;
-    container.innerHTML = '';
+    container.innerHTML = "";
 
     filtered.forEach((list) => {
         if (!isCurrent()) return;
@@ -310,56 +359,77 @@ async function renderFilteredLists(isCurrent = () => true) {
             .sort((a, b) => new Date(a.added_at) - new Date(b.added_at))
             .slice(0, 3);
 
-        const listCard = document.createElement('div');
-        listCard.className = `list-card ${isManagingLists ? 'managing' : ''}`;
-        listCard.setAttribute('data-list-id', list.id);
-        
+        const listCard = document.createElement("div");
+        listCard.className = `list-card${isManagingLists ? " managing" : ""}`;
+        listCard.setAttribute("data-list-id", list.id);
+
+        const listHref = `list-details.html?id=${encodeURIComponent(list.id)}&context=${encodeURIComponent(listOwnerId)}`;
+        const itemCount = list.list_items?.length || 0;
+
         if (isManagingLists) {
-            listCard.style.cursor = 'grab';
+            listCard.setAttribute("aria-label", `${list.name}, ${itemCount} items`);
         } else {
-            listCard.onclick = () => window.location.href = `list-details.html?id=${list.id}&context=${listOwnerId}`;
+            listCard.onclick = () => {
+                window.location.href = listHref;
+            };
+            listCard.tabIndex = 0;
+            listCard.setAttribute("role", "link");
+            listCard.setAttribute("aria-label", `${list.name}, ${itemCount} items`);
+            listCard.addEventListener("keydown", (event) => {
+                if (event.key === "Enter" || event.key === " ") {
+                    event.preventDefault();
+                    window.location.href = listHref;
+                }
+            });
         }
 
         let postersHtml = '<div class="list-poster-preview">';
         firstItems.forEach((item) => {
-            postersHtml += `<img class="preview-poster" loading="lazy" alt="" data-type="${item.media_type}" onerror="this.onerror=null; this.src='${PREVIEW_POSTER_FALLBACK}';">`;
+            postersHtml += `<img src="${FALLBACK_IMG}" class="preview-poster is-missing" loading="lazy" decoding="async" alt="" data-type="${escapeHtml(item.media_type)}">`;
         });
-        postersHtml += '</div>';
+        postersHtml += "</div>";
 
-        const sharedBadge = isShared ? `<span class="collab-badge">Shared</span>` : '';
-        const privateBadge = !list.is_public ? `<span class="collab-badge" style="border-color:#ff4d4d; color:#ff4d4d; background:none;">Private</span>` : '';
-        const tierBadge = list.is_tiered ? `<span class="collab-badge" style="border-color:var(--text-accent); color:var(--text-accent); background:none;">Tiered</span>` : '';
+        const sharedBadge = isShared ? '<span class="collab-badge is-shared">Shared</span>' : "";
+        const privateBadge = !list.is_public
+            ? '<span class="collab-badge is-private">Private</span>'
+            : "";
+        const tierBadge = list.is_tiered
+            ? '<span class="collab-badge is-tiered">Tiered</span>'
+            : "";
 
         listCard.innerHTML = `
             ${postersHtml}
             <div class="list-card-content">
-                <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom: 5px;">
-                    <h3 style="margin:5px 0; font-size:1.1rem; line-height: 1.2;">${list.name}</h3>
-                    <div style="display:flex; flex-direction: column; align-items: flex-end; gap:4px;">
+                <div class="list-card-top">
+                    <h3 class="list-card-title">${escapeHtml(list.name)}</h3>
+                    <div class="list-card-badges">
                         ${privateBadge}${sharedBadge}${tierBadge}
                     </div>
                 </div>
-                <p class="meta" style="margin:0;">${list.list_items?.length || 0} items</p>
+                <p class="list-card-count">${itemCount} items</p>
             </div>
         `;
         if (!isCurrent()) return;
         container.appendChild(listCard);
 
         // Fill in posters after the cards are visible.
-        const previewImages = listCard.querySelectorAll('.preview-poster');
+        const previewImages = listCard.querySelectorAll(".preview-poster");
         firstItems.forEach((item, index) => {
             const image = previewImages[index];
             if (!image) return;
             loadPreviewPoster(item).then((posterUrl) => {
-                if (posterUrl && image.isConnected) image.src = posterUrl;
+                if (!posterUrl || posterUrl === FALLBACK_IMG || !image.isConnected) return;
+                image.src = posterUrl;
+                image.classList.remove("is-missing");
             });
         });
     });
 
-    if (isCurrent() && isViewerOwner && isManagingLists) {
-        listsSortableInstance = new Sortable(container, {
-            animation: 150,
-            ghostClass: 'sortable-ghost'
+    if (isCurrent() && isViewerOwner && isManagingLists && typeof window.Sortable !== "undefined") {
+        const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        listsSortableInstance = new window.Sortable(container, {
+            animation: reduceMotion ? 0 : 150,
+            ghostClass: "sortable-ghost",
         });
     }
 }
@@ -368,50 +438,51 @@ async function renderFilteredLists(isCurrent = () => true) {
 // CRUD Operations & Integrations
 // ----------------------------------------
 async function createList(userId) {
-    const nameInput = document.getElementById('list-name-input');
+    const nameInput = document.getElementById("list-name-input");
     const name = nameInput.value.trim();
-    const isTiered = document.getElementById('create-tiered-toggle').checked;
+    const isTiered = document.getElementById("create-tiered-toggle").checked;
 
     if (!name) return alert("Please enter a list name.");
 
-    const { error } = await supabaseClient
-        .from('media_lists')
-        .insert({ 
-            user_id: userId, 
-            name: name,
-            is_tiered: isTiered,
-            is_ranked: isTiered // Inherently true for tiered lists
-        });
+    const { error } = await supabaseClient.from("media_lists").insert({
+        user_id: userId,
+        name,
+        is_tiered: isTiered,
+        is_ranked: isTiered, // Inherently true for tiered lists
+    });
 
     if (error) {
-        alert("Error creating list: " + error.message);
+        alert(`Error creating list: ${error.message}`);
     } else {
-        nameInput.value = '';
-        document.getElementById('create-tiered-toggle').checked = false;
+        nameInput.value = "";
+        document.getElementById("create-tiered-toggle").checked = false;
         // Switch to the correct tab to show the new list
-        currentListTab = isTiered ? 'tier' : 'owned';
-        fetchUserLists(userId, userId); 
+        currentListTab = isTiered ? "tier" : "owned";
+        fetchUserLists(userId, userId);
     }
 }
 
 async function saveListsOrder() {
-    const container = document.getElementById('lists-container');
-    const cards = container.querySelectorAll('.list-card');
-    
+    const container = document.getElementById("lists-container");
+    const cards = container.querySelectorAll(".list-card");
+
     const updates = [];
     cards.forEach((card, index) => {
-        const listId = card.getAttribute('data-list-id');
+        const listId = card.getAttribute("data-list-id");
         const rank = index + 1;
-        
+
         // Update the global state so tab switching doesn't reset it
-        const listRef = allFetchedLists.find(l => l.id === listId);
+        const listRef = allFetchedLists.find((l) => l.id === listId);
         if (listRef) listRef.sort_rank = rank;
 
         updates.push({ id: listId, sort_rank: rank });
     });
 
     for (const u of updates) {
-        const { error } = await supabaseClient.from('media_lists').update({ sort_rank: u.sort_rank }).eq('id', u.id);
+        const { error } = await supabaseClient
+            .from("media_lists")
+            .update({ sort_rank: u.sort_rank })
+            .eq("id", u.id);
         if (error) throw new Error(error.message);
     }
 }
@@ -419,8 +490,8 @@ async function saveListsOrder() {
 // ----------------------------------------
 // Event Delegation
 // ----------------------------------------
-document.querySelectorAll('[data-list-filter]').forEach((button) => {
-    button.addEventListener('click', () => window.filterLists(button.dataset.listFilter));
+document.querySelectorAll("[data-list-filter]").forEach((button) => {
+    button.addEventListener("click", () => window.filterLists(button.dataset.listFilter));
 });
 
 async function initLists() {
@@ -429,11 +500,25 @@ async function initLists() {
         if (!listOwnerId) return;
         listsLoader.stop();
         listsContent.hidden = false;
-        listsContent.setAttribute('aria-busy', 'false');
+        listsContent.setAttribute("aria-busy", "false");
     } catch (err) {
-        console.error('Lists init error:', err);
-        listsLoader.showMessage('Unable to load your lists. Refresh the page to try again.');
+        console.error("Lists init error:", err);
+        listsLoader.showMessage("Unable to load your lists. Refresh the page to try again.");
     }
 }
+
+// Broken posters fall back to the themed gradient behind the image.
+document.getElementById("lists-container")?.addEventListener(
+    "error",
+    (event) => {
+        const img = event.target;
+        if (!(img instanceof HTMLImageElement) || !img.classList.contains("preview-poster")) return;
+        if (img.dataset.fallbackApplied === "true") return;
+        img.dataset.fallbackApplied = "true";
+        img.classList.add("is-missing");
+        img.src = FALLBACK_IMG;
+    },
+    true,
+);
 
 initLists();

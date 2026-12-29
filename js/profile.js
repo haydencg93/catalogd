@@ -22,6 +22,7 @@ import {
     sortTrackedEntities,
 } from "./logic/profile-logic.js";
 import { withSectionLoader } from "./core/utils.js";
+import { createDialog } from "./core/motion.js";
 
 // Load configuration and initialize Supabase client
 let supabaseClient = null;
@@ -144,12 +145,16 @@ function fetchProfileMediaMeta(type, mediaId, fallbackTitle = "") {
 
     const pending = (async () => {
         if (type === "book") {
-            const res = await fetch(`https://openlibrary.org${normalizeOpenLibraryId(mediaId)}.json`)
+            const res = await fetch(
+                `https://openlibrary.org${normalizeOpenLibraryId(mediaId)}.json`,
+            )
                 .then((r) => r.json())
                 .catch(() => ({}));
             return {
                 title: fallbackTitle || res.title || "Unknown Book",
-                image: res.covers ? `https://covers.openlibrary.org/b/id/${res.covers[0]}-M.jpg` : "",
+                image: res.covers
+                    ? `https://covers.openlibrary.org/b/id/${res.covers[0]}-M.jpg`
+                    : "",
             };
         }
 
@@ -167,7 +172,7 @@ function fetchProfileMediaMeta(type, mediaId, fallbackTitle = "") {
 
         if (type === "album") {
             const [artist, albumName] = decodeURIComponent(mediaId).split("|||");
-            const fallbackImage = `https://placehold.co/500x500/1b2228/eb3486?text=${encodeURIComponent(albumName)}`;
+            const fallbackImage = EMPTY_IMG;
             try {
                 const res = await fetch(
                     `${PROXY_URL}/api/music?method=getAlbum&artist=${encodeURIComponent(artist)}&album=${encodeURIComponent(albumName)}`,
@@ -182,9 +187,9 @@ function fetchProfileMediaMeta(type, mediaId, fallbackTitle = "") {
         }
 
         try {
-            const res = await fetch(
-                `${PROXY_URL}/api/tmdb/${type}/${mediaId}?language=en-US`,
-            ).then((r) => r.json());
+            const res = await fetch(`${PROXY_URL}/api/tmdb/${type}/${mediaId}?language=en-US`).then(
+                (r) => r.json(),
+            );
             if (res.success === false) throw new Error("TMDB returned an error JSON");
             return {
                 title: fallbackTitle || res.title || res.name || "Unknown Title",
@@ -205,19 +210,14 @@ function fetchProfileMediaMeta(type, mediaId, fallbackTitle = "") {
 
 async function confirmPendingTMDBItems(items) {
     const pending = items.filter(
-        (item) =>
-            ["movie", "tv"].includes(item.media_type) &&
-            typeof item.is_anime !== "boolean",
+        (item) => ["movie", "tv"].includes(item.media_type) && typeof item.is_anime !== "boolean",
     );
 
     if (pending.length === 0) return;
 
     const classified = await classifyTMDBItems(pending, PROXY_URL);
     const byKey = new Map(
-        classified.map((item) => [
-            `${item.media_type}_${item.media_id}`,
-            item.is_anime,
-        ]),
+        classified.map((item) => [`${item.media_type}_${item.media_id}`, item.is_anime]),
     );
 
     items.forEach((item) => {
@@ -225,6 +225,55 @@ async function confirmPendingTMDBItems(items) {
         if (typeof value === "boolean") item.is_anime = value;
     });
 }
+
+const EMPTY_IMG =
+    "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='500' height='750'/%3E";
+
+function escapeHtml(value) {
+    return String(value ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#039;");
+}
+
+function makeActivatable(element, onActivate, role = "button") {
+    element.tabIndex = 0;
+    element.setAttribute("role", role);
+    element.addEventListener("click", onActivate);
+    element.addEventListener("keydown", (event) => {
+        if (event.target !== element) return;
+        const isSpace = event.key === " " && role !== "link";
+        if (event.key === "Enter" || isSpace) {
+            event.preventDefault();
+            onActivate();
+        }
+    });
+}
+
+// Shared dialog behavior for the social and tag modals.
+const socialModalEl = document.getElementById("social-modal");
+const socialDialog = socialModalEl
+    ? createDialog(socialModalEl, {
+          display: "flex",
+          initialFocus: document.getElementById("close-social-modal"),
+      })
+    : null;
+const tagDetailsModalEl = document.getElementById("tag-details-modal");
+const tagDetailsDialog = tagDetailsModalEl
+    ? createDialog(tagDetailsModalEl, {
+          display: "flex",
+          initialFocus: document.getElementById("close-tag-modal"),
+      })
+    : null;
+
+document
+    .getElementById("close-social-modal")
+    ?.addEventListener("click", () => socialDialog?.close());
+document
+    .getElementById("close-tag-modal")
+    ?.addEventListener("click", () => tagDetailsDialog?.close());
 
 // ----------------------------------------
 // Initialization
@@ -331,8 +380,10 @@ async function initProfile() {
                 .eq("following_id", profileUserId),
         ]);
 
-        const [{ data: customImgs }, { data: profile, error: profileError }] =
-            await Promise.all([customImgsPromise, profilePromise]);
+        const [{ data: customImgs }, { data: profile, error: profileError }] = await Promise.all([
+            customImgsPromise,
+            profilePromise,
+        ]);
 
         if (customImgs) {
             customImgs.forEach((img) => {
@@ -392,7 +443,7 @@ async function initProfile() {
                         holdGrid.innerHTML = `<p class="meta">No paused or dropped items to show.</p>`;
                     }
                 } else {
-                    holdGrid.innerHTML = `<p class="meta" style="grid-column: 1/-1; text-align: center;">This section is private.</p>`;
+                    holdGrid.innerHTML = `<p class="meta grid-message">This section is private.</p>`;
                 }
             } else {
                 // No statuses exist at all
@@ -403,7 +454,7 @@ async function initProfile() {
         } else {
             // Completely private
             activeSection.style.display = "none";
-            holdGrid.innerHTML = `<p class="meta" style="grid-column: 1/-1; text-align: center;">Status tracking is private.</p>`;
+            holdGrid.innerHTML = `<p class="meta grid-message">Status tracking is private.</p>`;
         }
 
         const charactersGrid = document.getElementById("characters-grid");
@@ -451,7 +502,7 @@ async function initProfile() {
             } else if (peopleGrid)
                 peopleGrid.innerHTML = `<p class="meta">No people tracked yet.</p>`;
         } else if (peopleGrid)
-            peopleGrid.innerHTML = `<p class="meta" style="grid-column: 1/-1; text-align: center;">People tracking is private.</p>`;
+            peopleGrid.innerHTML = `<p class="meta grid-message">People tracking is private.</p>`;
 
         // 3. Load Fandoms
         const fandomsRankInstructions = document.getElementById("fandoms-rank-instructions");
@@ -503,21 +554,21 @@ async function initProfile() {
 
             // Render Banner
             if (profile.banner_url && profile.banner_url.trim() !== "") {
-                bannerContainer.style.backgroundImage = `linear-gradient(rgba(0,0,0,0.4), rgba(0,0,0,0.4)), url('${profile.banner_url}')`;
+                bannerContainer.style.backgroundImage = `linear-gradient(var(--scrim), var(--scrim)), url('${profile.banner_url}')`;
             } else {
-                bannerContainer.style.background = "#2c3440";
+                bannerContainer.style.backgroundImage = "";
             }
 
             // Render Avatar
             if (profile.avatar_url && profile.avatar_url.trim() !== "") {
-                avatarContainer.innerHTML = `<img src="${profile.avatar_url}" 
-                    style="width:100%; height:100%; object-fit:cover; border-radius:50%;"
-                    data-fallback="https://ui-avatars.com/api/?name=${encodeURIComponent(profile.username || "")}&background=1b2228&color=9ab">`;
-                avatarContainer.style.background = "transparent";
+                avatarContainer.innerHTML = `<img src="${profile.avatar_url}"
+                    alt=""
+                    data-fallback="https://ui-avatars.com/api/?name=${encodeURIComponent(profile.username || "")}&background=3f35eb&color=ffffff">`;
+                avatarContainer.classList.add("has-image");
             } else {
                 const name = profile.display_name || profile.username || "U";
                 avatarContainer.textContent = name[0].toUpperCase();
-                avatarContainer.style.background = "var(--accent)";
+                avatarContainer.classList.remove("has-image");
             }
 
             // Text Info
@@ -527,25 +578,17 @@ async function initProfile() {
             const usernameEl = document.getElementById("user-username");
             usernameEl.textContent = `@${(profile.username || "user").toLowerCase()}`;
 
-            // Set up flexbox so the icon sits perfectly inline with the username
-            usernameEl.style.display = "flex";
-            usernameEl.style.alignItems = "center";
-            usernameEl.style.gap = "8px";
-
             document.getElementById("member-since").textContent = new Date(
                 profile.created_at,
             ).toLocaleDateString();
             document.getElementById("display-bio").textContent = profile.bio || "No bio yet.";
 
             const shareBtn = document.createElement("button");
+            shareBtn.type = "button";
+            shareBtn.className = "share-profile-btn";
             shareBtn.innerHTML = "🔗";
-            // Style it to look like a subtle inline icon
-            shareBtn.style.cssText =
-                "background: none; border: none; cursor: pointer; font-size: 1.1rem; padding: 0; margin: 0; opacity: 0.7; transition: opacity 0.2s, transform 0.2s;";
             shareBtn.title = "Copy Custom Profile Link";
-
-            shareBtn.onmouseover = () => (shareBtn.style.opacity = "1");
-            shareBtn.onmouseout = () => (shareBtn.style.opacity = "0.7");
+            shareBtn.setAttribute("aria-label", "Copy profile link");
 
             shareBtn.onclick = async () => {
                 const cleanUrl = `${window.location.origin}${window.location.pathname}?user=${profile.username}`;
@@ -567,10 +610,10 @@ async function initProfile() {
 
                 function showSuccess() {
                     shareBtn.innerHTML = "✅";
-                    shareBtn.style.transform = "scale(1.1)";
+                    shareBtn.classList.add("is-copied");
                     setTimeout(() => {
                         shareBtn.innerHTML = "🔗";
-                        shareBtn.style.transform = "scale(1)";
+                        shareBtn.classList.remove("is-copied");
                     }, 2000);
                 }
             };
@@ -728,11 +771,7 @@ async function initProfile() {
                         window.location.href = "stats.html";
                     };
 
-                    // This is the critical part that makes 4 buttons fit in one row
-                    const statsBar = document.querySelector(".stats-bar");
-                    if (statsBar) {
-                        statsBar.style.gridTemplateColumns = "repeat(4, 1fr)";
-                    }
+                    document.querySelector(".stats-bar")?.classList.add("has-four");
                 } else {
                     statsNavBtn.style.display = "none";
                 }
@@ -791,9 +830,9 @@ async function setupSocialUI(currentUserId, targetUserId) {
 
         const profileHeader = document.querySelector(".profile-header");
         const followBtn = document.createElement("button");
+        followBtn.type = "button";
         followBtn.id = "follow-toggle-btn";
         followBtn.className = "primary-btn";
-        followBtn.style.marginTop = "15px";
         profileHeader.after(followBtn);
 
         if (!currentUserId) {
@@ -881,16 +920,11 @@ async function renderStatusItems(items, gridId) {
                     }
                 }
             }
-
         } catch (e) {
             // Progress is optional. Keep loading the card.
         }
 
-        const meta = await fetchProfileMediaMeta(
-            item.media_type,
-            item.media_id,
-            item.media_title,
-        );
+        const meta = await fetchProfileMediaMeta(item.media_type, item.media_id, item.media_title);
         if (typeof meta.isAnime === "boolean" && typeof item.is_anime !== "boolean") {
             item.is_anime = meta.isAnime;
         }
@@ -909,39 +943,29 @@ async function renderStatusItems(items, gridId) {
     grid.innerHTML = fullItems
         .map((item) => {
             const statusLabel = item.status.toUpperCase();
-
-            // STATUS COLOR MAPPING
-            const badgeBg = "rgba(0, 0, 0, 0.7)";
-            let badgeText = "#ffffff";
-            const s = (statusLabel || "").toLowerCase();
+            const s = statusLabel.toLowerCase();
+            let statusClass = "";
 
             if (s.includes("watching") || s.includes("reading") || s.includes("active")) {
-                badgeText = "#00e054";
+                statusClass = " status-active";
             } else if (s.includes("pause") || s.includes("hold")) {
-                badgeText = "#facc15";
+                statusClass = " status-paused";
             } else if (s.includes("drop")) {
-                badgeText = "#f87171";
+                statusClass = " status-dropped";
             } else if (s.includes("complet")) {
-                badgeText = "var(--text-accent)";
+                statusClass = " status-completed";
             }
 
             return `
-            <div class="media-card" data-type="${item.media_type}" data-route="details.html?id=${encodeURIComponent(item.media_id)}&type=${encodeURIComponent(item.media_type)}">
+            <div class="media-card" data-type="${item.media_type}" data-route="details.html?id=${encodeURIComponent(item.media_id)}&type=${encodeURIComponent(item.media_type)}" role="link" tabindex="0">
                 <div class="poster-wrapper">
-                    <img src="${item.image || "https://placehold.co/500x750/1b2228/9ab?text=No+Image"}" 
-                         alt="${item.title}"
-                         loading="lazy"
-                         data-fallback="https://placehold.co/500x750/1b2228/9ab?text=No+Image">
-                    
-                    <div class="active-badge" style="--badge-text: ${badgeText}; background: ${badgeBg}; color: ${badgeText};">
-                        ${statusLabel}
-                    </div>
-                    
+                    <img src="${item.image || EMPTY_IMG}" alt="${escapeHtml(item.title)}" data-fallback="${EMPTY_IMG}">
+                    <div class="active-badge${statusClass}">${escapeHtml(statusLabel)}</div>
                     ${renderMediaBadge(item)}
                 </div>
                 <div class="media-info">
-                    <div class="title" style="font-weight: bold; margin-bottom: 5px;">${item.title}</div>
-                    ${item.progressText ? `<div class="meta" style="font-size: 0.8rem; color: #9ab; margin-top: -2px;">${item.progressText}</div>` : ""}
+                    <div class="title">${escapeHtml(item.title)}</div>
+                    ${item.progressText ? `<div class="meta">${escapeHtml(item.progressText)}</div>` : ""}
                 </div>
             </div>
         `;
@@ -1035,77 +1059,78 @@ async function applyPeopleFilter(type, { showLoader = true } = {}) {
     if (!grid) return;
 
     const run = async () => {
-    if (peopleSortableInstance) {
-        peopleSortableInstance.destroy();
-        peopleSortableInstance = null;
-    }
-
-    const filteredPeople = sortTrackedEntities(allTrackedPeople, "person_category", type);
-
-    if (filteredPeople.length === 0) {
-        const typeLabel = type === "crew" ? "crew members" : `${type}s`;
-        grid.innerHTML = `<p class="meta">No ${typeLabel} tracked yet.</p>`;
-        return;
-    }
-
-    grid.innerHTML = "";
-
-    filteredPeople.forEach((p, index) => {
-        let route = `cast.html?personId=${p.character_id}`;
-        if (p.person_category === "character") {
-            route = `cast.html?characterWiki=${encodeURIComponent(p.character_id)}&mediaId=${p.media_id || ""}&mediaType=${p.media_type || ""}`;
-        } else if (p.person_category === "author") {
-            route = `cast.html?authorId=${p.character_id}`;
-        } else if (p.person_category === "artist") {
-            route = `cast.html?artist=${p.character_id}`;
+        if (peopleSortableInstance) {
+            peopleSortableInstance.destroy();
+            peopleSortableInstance = null;
         }
 
-        const label = p.person_category
-            ? p.person_category.charAt(0).toUpperCase() + p.person_category.slice(1)
-            : "Person";
-        let subText = label;
-        if (p.person_category === "character" && p.media_title) {
-            subText = `Character from ${p.media_title}`;
+        const filteredPeople = sortTrackedEntities(allTrackedPeople, "person_category", type);
+
+        if (filteredPeople.length === 0) {
+            const typeLabel = type === "crew" ? "crew members" : `${type}s`;
+            grid.innerHTML = `<p class="meta">No ${typeLabel} tracked yet.</p>`;
+            return;
         }
 
-        let finalImg = p.image_url || "https://placehold.co/500x750/1b2228/9ab?text=No+Image";
-        const customArt = customImgsMap.get(`${p.person_category}_${String(p.character_id)}`);
-        if (customArt && customArt.custom_poster) finalImg = customArt.custom_poster;
+        grid.innerHTML = "";
 
-        const card = document.createElement("div");
-        card.className = `media-card ${isManagingPeople ? "managing" : ""}`;
-        card.setAttribute("data-dbid", p.id);
+        filteredPeople.forEach((p, index) => {
+            let route = `cast.html?personId=${p.character_id}`;
+            if (p.person_category === "character") {
+                route = `cast.html?characterWiki=${encodeURIComponent(p.character_id)}&mediaId=${p.media_id || ""}&mediaType=${p.media_type || ""}`;
+            } else if (p.person_category === "author") {
+                route = `cast.html?authorId=${p.character_id}`;
+            } else if (p.person_category === "artist") {
+                route = `cast.html?artist=${p.character_id}`;
+            }
 
-        const rankBadge = `<div class="rank-badge" style="position:absolute; top:8px; left:8px; background: rgba(0,0,0,0.8); padding: 4px 8px; border-radius: 4px; font-weight: bold; z-index: 10;">#${index + 1}</div>`;
+            const label = p.person_category
+                ? p.person_category.charAt(0).toUpperCase() + p.person_category.slice(1)
+                : "Person";
+            let subText = label;
+            if (p.person_category === "character" && p.media_title) {
+                subText = `Character from ${p.media_title}`;
+            }
 
-        card.innerHTML = `
+            let finalImg = p.image_url || EMPTY_IMG;
+            const customArt = customImgsMap.get(`${p.person_category}_${String(p.character_id)}`);
+            if (customArt && customArt.custom_poster) finalImg = customArt.custom_poster;
+
+            const card = document.createElement("div");
+            card.className = `media-card ${isManagingPeople ? "managing" : ""}`;
+            card.setAttribute("data-dbid", p.id);
+
+            const rankBadge = `<div class="rank-badge">#${index + 1}</div>`;
+
+            card.innerHTML = `
             <div class="poster-wrapper">
                 ${rankBadge}
-                <img src="${finalImg}" alt="${p.character_name}" loading="lazy" data-fallback="https://placehold.co/500x750/1b2228/9ab?text=No+Image">
-                <span class="badge badge-movie" style="background: #456; color: #fff;">${label}</span>
+                <img src="${finalImg}" alt="${escapeHtml(p.character_name)}" data-fallback="${EMPTY_IMG}">
+                <span class="badge badge-person">${escapeHtml(label)}</span>
             </div>
             <div class="media-info">
-                <div class="title" style="font-weight: bold; margin-bottom: 5px;">${p.character_name}</div>
-                <div class="meta" style="font-size: 0.8rem; color: #9ab;">${subText}</div>
+                <div class="title">${escapeHtml(p.character_name)}</div>
+                <div class="meta">${escapeHtml(subText)}</div>
             </div>
         `;
 
-        if (isManagingPeople) card.style.cursor = "grab";
-        else card.onclick = () => (window.location.href = route);
+            if (!isManagingPeople) {
+                makeActivatable(card, () => (window.location.href = route), "link");
+            }
 
-        grid.appendChild(card);
-    });
-
-    if (isOwner && isManagingPeople) {
-        peopleSortableInstance = new Sortable(grid, {
-            animation: 150,
-            onEnd: () => {
-                document.querySelectorAll("#people-grid .rank-badge").forEach((badge, i) => {
-                    badge.textContent = `#${i + 1}`;
-                });
-            },
+            grid.appendChild(card);
         });
-    }
+
+        if (isOwner && isManagingPeople) {
+            peopleSortableInstance = new Sortable(grid, {
+                animation: 150,
+                onEnd: () => {
+                    document.querySelectorAll("#people-grid .rank-badge").forEach((badge, i) => {
+                        badge.textContent = `#${i + 1}`;
+                    });
+                },
+            });
+        }
     };
 
     if (!showLoader) {
@@ -1143,82 +1168,87 @@ async function applyFandomsFilter(type, { showLoader = true } = {}) {
     if (!grid) return;
 
     const run = async (isCurrent) => {
-    // Older follow rows have no saved is_anime value. Confirm them through
-    // the API before filtering by media type.
-    if (["movie", "tv", "anime"].includes(type)) {
-        await classifyMissingFandomAnime();
-        if (!isCurrent()) return;
-    }
+        // Older follow rows have no saved is_anime value. Confirm them through
+        // the API before filtering by media type.
+        if (["movie", "tv", "anime"].includes(type)) {
+            await classifyMissingFandomAnime();
+            if (!isCurrent()) return;
+        }
 
-    if (fandomsSortableInstance) {
-        fandomsSortableInstance.destroy();
-        fandomsSortableInstance = null;
-    }
+        if (fandomsSortableInstance) {
+            fandomsSortableInstance.destroy();
+            fandomsSortableInstance = null;
+        }
 
-    const filteredFandoms = allFandoms
-        .filter((fandom) =>
-            type === "collection"
-                ? fandom.media_type === "collection"
-                : matchesMediaFilter(fandom, type),
-        )
-        .sort((a, b) => (a.rank || 0) - (b.rank || 0));
+        const filteredFandoms = allFandoms
+            .filter((fandom) =>
+                type === "collection"
+                    ? fandom.media_type === "collection"
+                    : matchesMediaFilter(fandom, type),
+            )
+            .sort((a, b) => (a.rank || 0) - (b.rank || 0));
 
-    if (filteredFandoms.length === 0) {
-        const typeLabel = type === "collection" ? "collections" : type === "album" ? "music" : type;
-        grid.innerHTML = `<p class="meta">No ${typeLabel} followed yet.</p>`;
-        return;
-    }
+        if (filteredFandoms.length === 0) {
+            const typeLabel =
+                type === "collection" ? "collections" : type === "album" ? "music" : type;
+            grid.innerHTML = `<p class="meta">No ${typeLabel} followed yet.</p>`;
+            return;
+        }
 
-    grid.innerHTML = "";
+        grid.innerHTML = "";
 
-    filteredFandoms.forEach((f, index) => {
-        let finalImg = f.image_url || "https://placehold.co/500x750/1b2228/9ab?text=No+Image";
-        const customArtKey = `${f.media_type}_${String(f.media_id)}`;
-        const customArt = customImgsMap.get(customArtKey);
+        filteredFandoms.forEach((f, index) => {
+            let finalImg = f.image_url || EMPTY_IMG;
+            const customArtKey = `${f.media_type}_${String(f.media_id)}`;
+            const customArt = customImgsMap.get(customArtKey);
 
-        if (customArt && customArt.custom_poster) finalImg = customArt.custom_poster;
+            if (customArt && customArt.custom_poster) finalImg = customArt.custom_poster;
 
-        const card = document.createElement("div");
-        card.className = `media-card ${isManagingFandoms ? "managing" : ""}`;
-        card.setAttribute("data-dbid", f.id);
+            const card = document.createElement("div");
+            card.className = `media-card ${isManagingFandoms ? "managing" : ""}`;
+            card.setAttribute("data-dbid", f.id);
 
-        const rankBadge = `<div class="rank-badge" style="position:absolute; top:8px; left:8px; background: rgba(0,0,0,0.8); padding: 4px 8px; border-radius: 4px; font-weight: bold; z-index: 10;">#${index + 1}</div>`;
-        const label = f.media_type === "collection" ? "Collection" : "Fandom";
+            const rankBadge = `<div class="rank-badge">#${index + 1}</div>`;
+            const label = f.media_type === "collection" ? "Collection" : "Fandom";
 
-        card.innerHTML = `
+            card.innerHTML = `
             <div class="poster-wrapper">
                 ${rankBadge}
-                <img src="${finalImg}" alt="${f.title}" loading="lazy" data-fallback="https://placehold.co/500x750/1b2228/9ab?text=No+Image">
+                <img src="${finalImg}" alt="${escapeHtml(f.title)}" data-fallback="${EMPTY_IMG}">
                 ${
                     f.media_type === "collection"
-                        ? `<span class="badge" style="background: #456; color: #fff;">${label}</span>`
+                        ? `<span class="badge badge-collection">${label}</span>`
                         : renderMediaBadge(f)
                 }
             </div>
             <div class="media-info">
-                <div class="title" style="font-weight: bold; margin-bottom: 5px;">${f.title}</div>
-                <div class="meta" style="font-size: 0.8rem; color: #9ab;">${f.media_type === "collection" ? "Official Collection" : "Fandom"}</div>
+                <div class="title">${escapeHtml(f.title)}</div>
+                <div class="meta">${f.media_type === "collection" ? "Official Collection" : "Fandom"}</div>
             </div>
         `;
 
-        if (isManagingFandoms) card.style.cursor = "grab";
-        else
-            card.onclick = () =>
-                (window.location.href = `fandom.html?id=${f.media_id}&type=${f.media_type}`);
+            if (!isManagingFandoms) {
+                makeActivatable(
+                    card,
+                    () =>
+                        (window.location.href = `fandom.html?id=${f.media_id}&type=${f.media_type}`),
+                    "link",
+                );
+            }
 
-        grid.appendChild(card);
-    });
-
-    if (isOwner && isManagingFandoms) {
-        fandomsSortableInstance = new Sortable(grid, {
-            animation: 150,
-            onEnd: () => {
-                document.querySelectorAll("#fandoms-grid .rank-badge").forEach((badge, i) => {
-                    badge.textContent = `#${i + 1}`;
-                });
-            },
+            grid.appendChild(card);
         });
-    }
+
+        if (isOwner && isManagingFandoms) {
+            fandomsSortableInstance = new Sortable(grid, {
+                animation: 150,
+                onEnd: () => {
+                    document.querySelectorAll("#fandoms-grid .rank-badge").forEach((badge, i) => {
+                        badge.textContent = `#${i + 1}`;
+                    });
+                },
+            });
+        }
     };
 
     if (!showLoader) {
@@ -1323,8 +1353,12 @@ async function renderRecent(logs, isCurrent = () => true) {
         fullLogs.forEach((log) => {
             const card = document.createElement("div");
             card.className = "media-card";
-            card.onclick = () =>
-                (window.location.href = `details.html?id=${encodeURIComponent(log.media_id)}&type=${log.media_type}`);
+            makeActivatable(
+                card,
+                () =>
+                    (window.location.href = `details.html?id=${encodeURIComponent(log.media_id)}&type=${log.media_type}`),
+                "link",
+            );
 
             const stars =
                 "★".repeat(Math.floor(log.rating || 0)) + (log.rating % 1 !== 0 ? "½" : "");
@@ -1339,7 +1373,7 @@ async function renderRecent(logs, isCurrent = () => true) {
                 ? `<div class="card-icon-badge icon-heart" title="Liked">❤️</div>`
                 : "";
             const rewatchBadge = log.is_rewatch
-                ? `<div class="card-icon-badge" title="${rewatchText}" style="font-size: 0.8rem;">🔁</div>`
+                ? `<div class="card-icon-badge" title="${escapeHtml(rewatchText)}">🔁</div>`
                 : "";
 
             card.innerHTML = `
@@ -1349,16 +1383,13 @@ async function renderRecent(logs, isCurrent = () => true) {
                         ${reviewBadge}
                         ${rewatchBadge}
                     </div>
-                    <img src="${log.image || "https://placehold.co/500x750/1b2228/9ab?text=No+Image"}" 
-                         alt="${log.title}"
-                         loading="lazy"
-                         data-fallback="https://placehold.co/500x750/1b2228/9ab?text=No+Image">
+                    <img src="${log.image || EMPTY_IMG}" alt="${escapeHtml(log.title)}" data-fallback="${EMPTY_IMG}">
                     ${renderMediaBadge(log)}
                 </div>
                 <div class="media-info">
-                    <div class="title" style="font-weight:bold; margin-bottom:5px;">${log.title}</div>
+                    <div class="title">${escapeHtml(log.title)}</div>
                     <div class="meta">
-                        <span class="text-glow" style="margin-left: 0;">${stars}</span>
+                        <span class="text-glow">${stars}</span>
                     </div>
                 </div>
             `;
@@ -1419,9 +1450,9 @@ async function renderLibraryPage(isCurrent = () => true) {
 
     if (totalItems > LIBRARY_PAGE_SIZE) {
         paginationContainer.innerHTML = `
-            <button class="secondary-btn" data-library-page="-1" ${page === 1 ? 'disabled style="opacity:0.5;cursor:not-allowed;"' : ""}>Previous</button>
-            <span class="meta" style="margin: 0 15px; font-weight: bold;">Page ${page} of ${totalPages}</span>
-            <button class="secondary-btn" data-library-page="1" ${page === totalPages ? 'disabled style="opacity:0.5;cursor:not-allowed;"' : ""}>Next</button>
+            <button type="button" class="secondary-btn" data-library-page="-1" ${currentLibraryPage === 1 ? "disabled" : ""}>Previous</button>
+            <span class="meta library-page-info">Page ${currentLibraryPage} of ${totalPages}</span>
+            <button type="button" class="secondary-btn" data-library-page="1" ${currentLibraryPage === totalPages ? "disabled" : ""}>Next</button>
         `;
         paginationContainer.querySelectorAll("[data-library-page]").forEach((button) => {
             button.addEventListener("click", () =>
@@ -1480,8 +1511,12 @@ async function renderLibrary(items, isCurrent = () => true) {
         fullItems.forEach((item) => {
             const card = document.createElement("div");
             card.className = "media-card";
-            card.onclick = () =>
-                (window.location.href = `details.html?id=${encodeURIComponent(item.media_id)}&type=${item.media_type}`);
+            makeActivatable(
+                card,
+                () =>
+                    (window.location.href = `details.html?id=${encodeURIComponent(item.media_id)}&type=${item.media_type}`),
+                "link",
+            );
 
             let starsHtml = "";
             if (item.rating > 0) {
@@ -1491,7 +1526,7 @@ async function renderLibrary(items, isCurrent = () => true) {
             }
 
             const likeBadge = item.is_liked
-                ? `<div class="card-icon-badge icon-heart">❤️</div>`
+                ? `<div class="card-icon-badge icon-heart" title="Liked">❤️</div>`
                 : "";
 
             card.innerHTML = `
@@ -1499,14 +1534,11 @@ async function renderLibrary(items, isCurrent = () => true) {
                     <div class="badge-container">
                         ${likeBadge}
                     </div>
-                    <img src="${item.image || "https://placehold.co/500x750/1b2228/9ab?text=No+Image"}" 
-                         alt="${item.title}"
-                         loading="lazy"
-                         data-fallback="https://placehold.co/500x750/1b2228/9ab?text=No+Image">
+                    <img src="${item.image || EMPTY_IMG}" alt="${escapeHtml(item.title)}" data-fallback="${EMPTY_IMG}">
                     ${renderMediaBadge(item)}
                 </div>
                 <div class="media-info">
-                    <div class="title" style="font-weight:bold; margin-bottom:5px;">${item.title}</div>
+                    <div class="title">${escapeHtml(item.title)}</div>
                     <div class="meta">
                         ${starsHtml}
                     </div>
@@ -1549,14 +1581,15 @@ function renderProfileTags() {
     }
 
     container.innerHTML = uniqueTags
-        .map(
-            (tag) => `
-        <div class="profile-tag-pill clickable" data-tag="${tag}">
-            <span class="tag-name">${tag}</span>
+        .map((tag) => {
+            const safeTag = escapeHtml(tag);
+            return `
+        <div class="profile-tag-pill clickable" data-tag="${safeTag}" role="button" tabindex="0">
+            <span class="tag-name">${safeTag}</span>
             <span class="tag-count">${tagCounts[tag]}</span>
         </div>
-    `,
-        )
+    `;
+        })
         .join("");
 }
 
@@ -1721,14 +1754,16 @@ if (savePeopleOrderBtn) {
 // ----------------------------------------
 // Modal Controllers
 // ----------------------------------------
-async function openSocialModal(type) {
-    const modal = document.getElementById("social-modal");
+async function openSocialModal(type, trigger = null) {
+    const modal = socialModalEl;
     const body = document.getElementById("social-modal-body");
     const title = document.getElementById("social-modal-title");
 
+    if (!modal || !body || !title || !socialDialog) return;
+
     title.textContent = type === "followers" ? "Followers" : "Following";
     body.innerHTML = '<p class="meta">Loading users...</p>';
-    modal.style.display = "flex";
+    socialDialog.open(trigger || undefined);
 
     try {
         let query;
@@ -1759,39 +1794,37 @@ async function openSocialModal(type) {
             if (!u) return;
             const avatar =
                 u.avatar_url ||
-                `https://ui-avatars.com/api/?name=${u.username}&background=1b2228&color=9ab`;
+                `https://ui-avatars.com/api/?name=${encodeURIComponent(u.username || "user")}&background=3f35eb&color=ffffff`;
 
-            const row = document.createElement("div");
+            const row = document.createElement("button");
+            row.type = "button";
             row.className = "social-user-row";
-            row.onclick = () => (window.location.href = `profile.html?id=${u.id}`);
             row.innerHTML = `
-                <img src="${avatar}" class="social-avatar">
+                <img src="${avatar}" class="social-avatar" alt="">
                 <div class="social-info">
-                    <span class="social-name">${u.display_name || u.username}</span>
-                    <span class="social-username">@${u.username}</span>
+                    <span class="social-name">${escapeHtml(u.display_name || u.username)}</span>
+                    <span class="social-username">@${escapeHtml(u.username)}</span>
                 </div>`;
+            row.addEventListener("click", () => {
+                window.location.href = `profile.html?id=${encodeURIComponent(u.id)}`;
+            });
             body.appendChild(row);
         });
     } catch (err) {
-        body.innerHTML = `<p class="meta" style="color:red;">Error: ${err.message}</p>`;
+        body.innerHTML = `<p class="meta error-text">Error: ${escapeHtml(err.message)}</p>`;
     }
 }
 
-window.openTagDetails = async (tag) => {
-    const modal = document.getElementById("tag-details-modal");
+window.openTagDetails = async (tag, trigger = null) => {
+    const modal = tagDetailsModalEl;
     const body = document.getElementById("tag-details-modal-body");
     const title = document.getElementById("tag-details-modal-title");
-    const closeBtn = document.getElementById("close-tag-modal");
+
+    if (!modal || !body || !title || !tagDetailsDialog) return;
 
     title.textContent = `Logs tagged with "${tag}"`;
     body.innerHTML = '<p class="meta">Loading logs...</p>';
-    modal.style.display = "flex";
-
-    closeBtn.onclick = () => (modal.style.display = "none");
-
-    modal.onclick = (event) => {
-        if (event.target === modal) modal.style.display = "none";
-    };
+    tagDetailsDialog.open(trigger || undefined);
 
     const getSafeDate = (log) => {
         let dateVal = log.watched_on || log.created_at;
@@ -1841,30 +1874,30 @@ window.openTagDetails = async (tag) => {
             });
 
             const reviewIcon = log.notes
-                ? `<span title="Reviewed" style="margin-right:8px;">📝</span>`
+                ? `<span class="tag-log-icon" title="Reviewed">📝</span>`
                 : "";
             const likeIcon = log.is_liked
-                ? `<span title="Liked" style="color:#ff4d4d; margin-right:8px;">❤️</span>`
+                ? `<span class="tag-log-icon icon-heart" title="Liked">❤️</span>`
                 : "";
 
-            const row = document.createElement("div");
+            const row = document.createElement("button");
+            row.type = "button";
             row.className = "tag-log-row";
-            row.onclick = () =>
-                (window.location.href = `details.html?id=${encodeURIComponent(log.media_id)}&type=${log.media_type}`);
+            row.addEventListener("click", () => {
+                window.location.href = `details.html?id=${encodeURIComponent(log.media_id)}&type=${log.media_type}`;
+            });
 
             row.innerHTML = `
-                <img src="${log.image || "https://placehold.co/50x75/1b2228/9ab?text=No+Img"}" class="tag-log-poster" style="width: 45px; height: 68px; border-radius: 4px; object-fit: cover; flex-shrink: 0;">
+                <img src="${log.image || EMPTY_IMG}" class="tag-log-poster" alt="" data-fallback="${EMPTY_IMG}">
                 <div class="tag-log-info">
-                    <div class="tag-log-title">${log.title}</div>
+                    <div class="tag-log-title">${escapeHtml(log.title)}</div>
                     <div class="tag-log-meta">
-                        <span class="text-glow" style="margin-right: 10px;">${stars}</span>
-                        <span style="color: #9ab; margin-right: 10px;">${dateStr}</span>
-                        ${likeIcon}
-                        ${reviewIcon}
+                        <span class="text-glow">${stars}</span>
+                        <span class="tag-log-date">${dateStr}</span>
+                        <span class="tag-log-icons">${likeIcon}${reviewIcon}</span>
                     </div>
-                    <div style="margin-top: 2px;">
-                        <span class="${getMediaBadgeClass(log)} badge-inline"
-                            style="font-size: 0.65rem;">
+                    <div class="tag-log-badge-row">
+                        <span class="${getMediaBadgeClass(log)} badge-inline">
                             ${getMediaBadgeLabel(log)}
                         </span>
                     </div>
@@ -1873,26 +1906,13 @@ window.openTagDetails = async (tag) => {
             body.appendChild(row);
         });
     } catch (err) {
-        body.innerHTML = `<p class="meta" style="color:red;">Error loading details.</p>`;
+        body.innerHTML = `<p class="meta error-text">Error loading details.</p>`;
     }
 };
 
 // ----------------------------------------
 // Event Delegation
 // ----------------------------------------
-window.onclick = (event) => {
-    // Existing Settings Modal Logic
-    const settingsModal = document.getElementById("settings-modal");
-    if (settingsModal && event.target === settingsModal) {
-        settingsModal.style.display = "none";
-    }
-
-    // Existing Tag Details Modal Logic
-    const tagModal = document.getElementById("tag-details-modal");
-    if (tagModal && event.target === tagModal) {
-        tagModal.style.display = "none";
-    }
-};
 
 async function applyFavoritesFilter(type, { showLoader = true } = {}) {
     const favSection = document.getElementById("favorites-section");
@@ -1918,30 +1938,31 @@ async function applyFavoritesFilter(type, { showLoader = true } = {}) {
         }
 
         list.forEach((item) => {
-        // OVERRIDE WITH CUSTOM POSTER
-        let finalImage = item.image;
-        const customArt = customImgsMap.get(`${item.type}_${item.id}`);
-        if (customArt && customArt.custom_poster) {
-            finalImage = customArt.custom_poster;
-        }
+            // OVERRIDE WITH CUSTOM POSTER
+            let finalImage = item.image;
+            const customArt = customImgsMap.get(`${item.type}_${item.id}`);
+            if (customArt && customArt.custom_poster) {
+                finalImage = customArt.custom_poster;
+            }
 
-        const card = document.createElement("div");
-        card.className = "media-card";
-        card.onclick = () =>
-            (window.location.href = `details.html?id=${encodeURIComponent(item.id)}&type=${item.type}`);
+            const card = document.createElement("div");
+            card.className = "media-card";
+            makeActivatable(
+                card,
+                () =>
+                    (window.location.href = `details.html?id=${encodeURIComponent(item.id)}&type=${item.type}`),
+                "link",
+            );
 
-        card.innerHTML = `
+            card.innerHTML = `
             <div class="poster-wrapper">
-                <img src="${finalImage}" 
-                alt="${item.title}" 
-                loading="lazy" 
-                data-fallback="https://placehold.co/500x750/1b2228/9ab?text=No+Image">
+                <img src="${finalImage || EMPTY_IMG}" alt="${escapeHtml(item.title)}" loading="lazy" data-fallback="${EMPTY_IMG}">
                 ${renderMediaBadge(item)}
             </div>
             <div class="media-info">
-                <div class="title">${item.title}</div>
+                <div class="title">${escapeHtml(item.title)}</div>
             </div>`;
-        grid.appendChild(card);
+            grid.appendChild(card);
         });
     };
 
@@ -1964,16 +1985,15 @@ window.filterFavs = async (type) => {
 };
 
 function setupSocialModalListeners() {
-    const modal = document.getElementById("social-modal");
-    const closeBtn = document.getElementById("close-social-modal");
+    const followersBtn = document.getElementById("followers-stat-btn");
+    const followingBtn = document.getElementById("following-stat-btn");
 
-    document.getElementById("followers-stat-btn").onclick = () => openSocialModal("followers");
-    document.getElementById("following-stat-btn").onclick = () => openSocialModal("following");
-
-    closeBtn.onclick = () => (modal.style.display = "none");
-    window.onclick = (event) => {
-        if (event.target === modal) modal.style.display = "none";
-    };
+    if (followersBtn) {
+        followersBtn.onclick = (event) => openSocialModal("followers", event.currentTarget);
+    }
+    if (followingBtn) {
+        followingBtn.onclick = (event) => openSocialModal("following", event.currentTarget);
+    }
 }
 
 async function applyRevisitFilter(type, { showLoader = true } = {}) {
@@ -1989,7 +2009,7 @@ async function applyRevisitFilter(type, { showLoader = true } = {}) {
         action = "Re-Listen to";
         verb = "Listened to";
     }
-    heading.innerHTML = `Your Next<br><span style="color: var(--accent); font-size: 1.15rem;">${action}</span>`;
+    heading.innerHTML = `Your Next<br><span class="revisit-action">${action}</span>`;
 
     // 2. Toggle Active Button Class
     document.querySelectorAll("[data-revisit-filter]").forEach((button) => {
@@ -1998,7 +2018,6 @@ async function applyRevisitFilter(type, { showLoader = true } = {}) {
 
     const section = document.getElementById("revisit-section");
     const container = document.getElementById("revisit-covers");
-
     const run = async (isCurrent) => {
         await confirmPendingTMDBItems(allUserLogs);
         if (!isCurrent()) return;
@@ -2006,7 +2025,7 @@ async function applyRevisitFilter(type, { showLoader = true } = {}) {
         revisitCandidates = calculateRevisitCandidates(allUserLogs, Date.now());
         const items = revisitCandidates[type] || [];
         if (items.length === 0) {
-            container.innerHTML = `<p class="meta" style="font-size: 0.75rem; margin: 0;">Nothing to ${action.toLowerCase()} yet!</p>`;
+            container.innerHTML = `<p class="meta revisit-empty">Nothing to ${action.toLowerCase()} yet!</p>`;
             return;
         }
 
@@ -2034,7 +2053,7 @@ async function applyRevisitFilter(type, { showLoader = true } = {}) {
 
                 return {
                     ...item,
-                    image: image || `https://placehold.co/100x150/1b2228/9ab?text=No+Img`,
+                    image: image || EMPTY_IMG,
                 };
             }),
         );
@@ -2050,20 +2069,18 @@ async function applyRevisitFilter(type, { showLoader = true } = {}) {
                 day: "numeric",
             });
 
-            const card = document.createElement("div");
-            // Very tight formatting to keep the vertical height constrained to <= 1.25x the standard boxes
-            card.style.cssText =
-                "flex: 0 0 45px; display: flex; flex-direction: column; align-items: center; cursor: pointer; transition: transform 0.2s;";
-            card.onclick = () =>
-                (window.location.href = `details.html?id=${encodeURIComponent(item.media_id)}&type=${item.media_type}`);
-            card.onmouseover = () => (card.style.transform = "translateY(-2px)");
-            card.onmouseout = () => (card.style.transform = "none");
+            const card = document.createElement("button");
+            card.type = "button";
+            card.className = "revisit-cover";
+            card.addEventListener("click", () => {
+                window.location.href = `details.html?id=${encodeURIComponent(item.media_id)}&type=${item.media_type}`;
+            });
 
             card.innerHTML = `
-                <img src="${item.image}" style="width: 45px; height: 68px; object-fit: cover; border-radius: 4px; box-shadow: 0 2px 6px rgba(0,0,0,0.4); margin-bottom: 3px;">
-                <div style="font-size: 0.5rem; color: #9ab; text-align: center; line-height: 1.1; width: 55px; word-wrap: break-word;">
-                    Last ${verb} on<br><span style="color: #fff; font-weight: bold;">${dateStr}</span>
-                </div>
+                <img src="${item.image || EMPTY_IMG}" alt="" data-fallback="${EMPTY_IMG}">
+                <span class="revisit-cover-text">
+                    Last ${verb} on<br><span class="revisit-cover-date">${dateStr}</span>
+                </span>
             `;
             container.appendChild(card);
         });
@@ -2102,8 +2119,11 @@ window.changeLibraryPage = async (direction) => {
         },
     });
 
-    // Smooth scroll back to the top of the library tab when changing pages
-    document.getElementById("tab-library").scrollIntoView({ behavior: "smooth" });
+    // Scroll back to the top of the library tab when changing pages
+    const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    document
+        .getElementById("tab-library")
+        .scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth" });
 };
 
 document.querySelectorAll("[data-profile-tab]").forEach((button) => {
@@ -2138,7 +2158,24 @@ document.addEventListener("click", (event) => {
     }
 
     const tagTarget = event.target.closest("[data-tag]");
-    if (tagTarget) window.openTagDetails(tagTarget.dataset.tag);
+    if (tagTarget) window.openTagDetails(tagTarget.dataset.tag, tagTarget);
+});
+
+document.addEventListener("keydown", (event) => {
+    if (event.key !== "Enter" && event.key !== " ") return;
+
+    const routeTarget = event.target.closest?.("[data-route]");
+    if (routeTarget) {
+        event.preventDefault();
+        routeTarget.click();
+        return;
+    }
+
+    const tagTarget = event.target.closest?.("[data-tag]");
+    if (tagTarget) {
+        event.preventDefault();
+        tagTarget.click();
+    }
 });
 document.addEventListener(
     "error",

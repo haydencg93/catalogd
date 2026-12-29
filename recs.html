@@ -1,80 +1,111 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Catalogd | ML Recommendations</title>
-    <link rel="icon" type="image/x-icon" href="assets/catalogdFavicon.png" />
-    <script src="js/core/theme-init.js"></script>
-    <link rel="stylesheet" href="css/index.css">
-    <link rel="stylesheet" href="css/recs.css">
-    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@800&display=swap" rel="stylesheet">
-</head>
-<body>
-    <app-header></app-header>
+    <head>
+        <meta charset="UTF-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+        <title>Catalogd | ML Recommendations</title>
+        <link rel="icon" type="image/x-icon" href="assets/catalogdFavicon.png" />
+        <script src="js/core/theme-init.js"></script>
+        <link rel="stylesheet" href="css/index.css" />
+        <link rel="stylesheet" href="css/recs.css" />
+        <link
+            href="https://fonts.googleapis.com/css2?family=Outfit:wght@800&display=swap"
+            rel="stylesheet"
+        />
+    </head>
+    <body class="recs-page">
+        <app-header></app-header>
 
-    <app-loader id="recs-page-loader" class="index-feed-loading page-loader">Preparing the recommendation engine...</app-loader>
+        <app-loader id="recs-page-loader" class="index-feed-loading page-loader">
+            Preparing the recommendation engine...
+        </app-loader>
 
-    <main id="recs-content" class="recs-container" hidden aria-busy="true">
-        <h1 class="section-title">Discover Your Next Favorite</h1>
-        <p class="recs-subtitle">Feed the ML Model a few things you love, and it will mathematically calculate what you should explore next across movies, shows, and books.</p>
+        <main id="recs-content" class="recs-container" hidden aria-busy="true">
+            <h1 class="section-title">Discover Your Next Favorite</h1>
+            <p class="recs-subtitle">
+                Feed the ML Model a few things you love, and it will mathematically calculate what
+                you should explore next across movies, shows, and books.
+            </p>
 
-        <div class="engine-builder">
-            <div class="builder-panel">
-                <h3>1. Define Your Vibe (Inputs)</h3>
-                <p class="meta" style="font-size: 0.85rem; margin-top: -10px;">Type exact titles to prevent mismatches.</p>
-                
-                <div class="input-group" style="position: relative; margin-top: 20px;">
-                    <input type="text" id="rec-search-input" placeholder="Search for movies, tv, or books..." autocomplete="off">
-                    <div id="rec-search-results" class="search-results-dropdown" style="display:none; position: absolute; top: 100%; left: 0; right: 0; background: var(--bg); border: 1px solid var(--glass-border); border-radius: 8px; max-height: 300px; overflow-y: auto; z-index: 100;"></div>
-                </div>
+            <div class="engine-builder">
+                <div class="builder-panel">
+                    <h3>1. Define Your Vibe (Inputs)</h3>
+                    <p class="builder-hint">Type exact titles to prevent mismatches.</p>
 
-                <div id="active-inputs-container" class="active-tags-area">
-                    <p class="meta" id="empty-inputs-msg">No inputs added yet.</p>
+                    <div class="input-group">
+                        <input
+                            type="text"
+                            id="rec-search-input"
+                            placeholder="Search for movies, tv, or books..."
+                            autocomplete="off"
+                            aria-label="Search for a movie, TV show, or book"
+                        />
+                        <div
+                            id="rec-search-results"
+                            class="search-results-dropdown"
+                            aria-label="Search results"
+                        ></div>
                     </div>
-            </div>
 
-            <div class="builder-panel">
-                <h3>2. Select Target Media (Outputs)</h3>
-                <p class="meta" style="font-size: 0.85rem; margin-top: -10px;">What do you want the ML Model to find?</p>
-                
-                <div class="output-options">
-                    <label class="output-checkbox">
-                        <input type="checkbox" value="movie" checked>
-                        <span class="checkmark"></span> Movies
-                    </label>
-                    <label class="output-checkbox">
-                        <input type="checkbox" value="tv" checked>
-                        <span class="checkmark"></span> TV Shows
-                    </label>
-                    <label class="output-checkbox">
-                        <input type="checkbox" value="anime">
-                        <span class="checkmark"></span> Anime
-                    </label>
-                    <label class="output-checkbox">
-                        <input type="checkbox" value="book">
-                        <span class="checkmark"></span> Books
-                    </label>
-
-                    <label class="output-checkbox" style="margin-top: 10px; border-top: 1px solid var(--glass-border); padding-top: 20px;">
-                        <input type="checkbox" id="services-toggle" checked>
-                        <span class="checkmark"></span> Only show matches on my Streaming Services
-                    </label>
+                    <div id="active-inputs-container" class="active-tags-area">
+                        <p class="meta empty-inputs-msg" id="empty-inputs-msg">
+                            No inputs added yet.
+                        </p>
+                    </div>
                 </div>
 
-                <button id="generate-btn" class="primary-btn generate-btn" disabled>Generate Recommendations</button>
-                <p id="status-msg" class="meta status-msg"></p>
+                <div class="builder-panel">
+                    <h3>2. Select Target Media (Outputs)</h3>
+                    <p class="builder-hint">What do you want the ML Model to find?</p>
+
+                    <div class="output-options">
+                        <label class="output-checkbox">
+                            <input type="checkbox" value="movie" checked />
+                            <span class="output-label-text">Movies</span>
+                        </label>
+                        <label class="output-checkbox">
+                            <input type="checkbox" value="tv" checked />
+                            <span class="output-label-text">TV Shows</span>
+                        </label>
+                        <label class="output-checkbox">
+                            <input type="checkbox" value="anime" />
+                            <span class="output-label-text">Anime</span>
+                        </label>
+                        <label class="output-checkbox">
+                            <input type="checkbox" value="book" />
+                            <span class="output-label-text">Books</span>
+                        </label>
+
+                        <label class="output-checkbox output-checkbox-services">
+                            <input type="checkbox" id="services-toggle" checked />
+                            <span class="output-label-text">
+                                Only show matches on my Streaming Services
+                            </span>
+                        </label>
+                    </div>
+
+                    <button
+                        id="generate-btn"
+                        class="primary-btn generate-btn"
+                        type="button"
+                        disabled
+                    >
+                        Generate Recommendations
+                    </button>
+                    <p id="status-msg" class="meta status-msg" role="status" aria-live="polite"></p>
+                </div>
             </div>
-        </div>
 
-        <app-loader id="recs-generate-loader" hidden style="margin-top: 30px;">Crafting your recommendations...</app-loader>
+            <app-loader id="recs-generate-loader" hidden style="margin-top: 30px">
+                Crafting your recommendations...
+            </app-loader>
 
-        <h2 id="results-header" class="section-title" style="display: none; margin-top: 60px;">Your Recommendations</h2>
-        <div class="grid" id="results-grid"></div>
-    </main>
+            <h2 id="results-header" class="section-title">Your Recommendations</h2>
+            <div class="grid" id="results-grid"></div>
+        </main>
 
-    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-    <script type="module" src="js/recs.js"></script>
-    <script type="module" src="js/components/AppHeader.js"></script>
-</body>
+        <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+        <script type="module" src="js/recs.js"></script>
+        <script type="module" src="js/components/AppHeader.js"></script>
+    </body>
 </html>

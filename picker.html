@@ -13,20 +13,20 @@
             rel="stylesheet"
         />
     </head>
-    <body>
+    <body class="picker-page">
         <app-header></app-header>
 
-        <app-loader id="picker-page-loader" class="index-feed-loading page-loader">Setting up the decider...</app-loader>
+        <app-loader id="picker-page-loader" class="index-feed-loading page-loader">
+            Setting up the decider...
+        </app-loader>
 
         <main id="picker-content" hidden aria-busy="true">
             <h2 class="section-title">Random Decider</h2>
-            <p class="meta" style="text-align: center; margin-top: -20px; margin-bottom: 40px">
-                Let the algorithm cure your decision paralysis.
-            </p>
+            <p class="meta picker-intro">Let the algorithm cure your decision paralysis.</p>
 
-            <div class="picker-container auth-card">
+            <div class="picker-container">
                 <div class="form-group">
-                    <label>I want a...</label>
+                    <label for="media-type-select">I want a...</label>
                     <select id="media-type-select" class="picker-select">
                         <option value="movie">Movie</option>
                         <option value="tv">TV Show</option>
@@ -37,7 +37,7 @@
                 </div>
 
                 <div class="form-group">
-                    <label>Pick randomly from my...</label>
+                    <label for="source-select">Pick randomly from my...</label>
                     <select id="source-select" class="picker-select">
                         <option value="taste">Taste Profile (For You)</option>
                         <option value="watchlist">Watchlist</option>
@@ -47,66 +47,52 @@
                 </div>
 
                 <div class="form-group" id="list-select-group" style="display: none">
-                    <label>Which list?</label>
+                    <label for="specific-list-select">Which list?</label>
                     <select id="specific-list-select" class="picker-select"></select>
                 </div>
 
                 <div class="form-group checkbox-group">
                     <label class="custom-checkbox">
                         <input type="checkbox" id="services-filter-check" checked />
-                        <span class="checkmark"></span>
+                        <span class="checkmark" aria-hidden="true"></span>
                         Only pick titles available on my preferred services or for free
                     </label>
                 </div>
 
-                <button
-                    id="roll-btn"
-                    class="primary-btn pulse-btn"
-                    style="margin-top: 15px; font-size: 1.1rem; padding: 15px"
-                >
+                <button id="roll-btn" class="primary-btn pulse-btn" type="button">
                     Roll the Dice
                 </button>
             </div>
 
-            <app-loader id="loader" hidden style="margin-top: 40px;">Consulting the oracle...</app-loader>
+            <app-loader id="loader" hidden style="margin-top: 40px">
+                Consulting the oracle...
+            </app-loader>
 
             <div
                 id="error-message"
-                style="
-                    display: none;
-                    text-align: center;
-                    margin-top: 40px;
-                    color: #ff4d4d;
-                    font-weight: bold;
-                "
+                class="picker-error"
+                role="alert"
+                aria-live="assertive"
+                style="display: none"
             ></div>
 
-            <div id="result-container" class="winner-card" style="display: none">
+            <div id="result-container" class="winner-card" aria-live="polite" style="display: none">
                 <div class="winner-poster-wrapper">
-                    <img id="winner-poster" src="winning poster of media" alt="Poster" />
+                    <img
+                        id="winner-poster"
+                        src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='500' height='750'/%3E"
+                        alt="Chosen title poster"
+                    />
                 </div>
                 <div class="winner-info">
                     <h1 id="winner-title"></h1>
-                    <span id="winner-badge" class="badge" style="position: static; display: none; margin-top: 6px;"></span>
-                    <div
-                        class="meta"
-                        id="winner-year"
-                        style="margin: 5px 0 15px; color: var(--accent); font-weight: bold"
-                    ></div>
+                    <span id="winner-badge" class="badge" style="display: none"></span>
+                    <div class="meta winner-year" id="winner-year"></div>
 
                     <div class="winner-genres" id="winner-genres"></div>
 
-                    <div class="providers-section" style="margin-top: 20px">
-                        <h4
-                            style="
-                                margin-bottom: 10px;
-                                font-size: 0.85rem;
-                                color: #9ab;
-                                text-transform: uppercase;
-                            "
-                        >
-                            Available On
-                        </h4>
+                    <div class="providers-section">
+                        <h4>Available On</h4>
                         <div id="winner-providers" class="provider-icons"></div>
                     </div>
 
@@ -116,11 +102,15 @@
                     </div>
 
                     <div class="winner-actions">
-                        <button id="details-btn" class="secondary-btn">View Details</button>
-                        <button id="watch-btn" class="secondary-btn">
+                        <button id="details-btn" class="secondary-btn" type="button">
+                            View Details
+                        </button>
+                        <button id="watch-btn" class="secondary-btn" type="button">
                             Mark as Currently Watching
                         </button>
-                        <button id="reroll-btn" class="secondary-btn">🎲 Re-roll</button>
+                        <button id="reroll-btn" class="secondary-btn" type="button">
+                            🎲 Re-roll
+                        </button>
                     </div>
                 </div>
             </div>

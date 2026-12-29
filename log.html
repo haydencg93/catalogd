@@ -1,100 +1,150 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Catalogd | Log Entry</title>
-    <script src="js/core/theme-init.js"></script>
-    <link rel="stylesheet" href="css/index.css">
-    <link rel="stylesheet" href="css/log.css">
-    <link rel="icon" type="image/x-icon" href="assets/catalogdFavicon.png" />
-    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@800&display=swap" rel="stylesheet">
-</head>
-<body>
-    <app-header></app-header>
+    <head>
+        <meta charset="UTF-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+        <title>Catalogd | Log Entry</title>
+        <script src="js/core/theme-init.js"></script>
+        <link rel="stylesheet" href="css/index.css" />
+        <link rel="stylesheet" href="css/log.css" />
+        <link rel="icon" type="image/x-icon" href="assets/catalogdFavicon.png" />
+        <link
+            href="https://fonts.googleapis.com/css2?family=Outfit:wght@800&display=swap"
+            rel="stylesheet"
+        />
+    </head>
+    <body class="log-page">
+        <app-header></app-header>
 
-    <app-loader id="log-page-loader" class="index-feed-loading page-loader">Preparing your log entry...</app-loader>
-        
-    <main id="log-content" class="log-container" hidden aria-busy="true">
-        <nav class="nav-actions">
-            <button id="back-to-details-btn" class="primary-btn">← Cancel & Go Back</button>
-        </nav>
-        <div class="log-card">
-            <div class="log-title-group">
-                <h1 id="media-title">Loading...</h1>
-                <span id="log-media-badge" class="badge" style="display: none;"></span>
-            </div>
-            
-            <div id="stats-warning-banner" style="display: none; background: rgba(255, 193, 7, 0.1); border: 1px solid #ffc107; color: #ffc107; padding: 12px; border-radius: 8px; margin-bottom: 20px; font-size: 0.9rem;">
-                <span id="stats-warning-text"></span>
-            </div>
+        <app-loader id="log-page-loader" class="index-feed-loading page-loader">
+            Preparing your log entry...
+        </app-loader>
 
-            <div class="input-group">
-                <label>What are you logging?</label>
-                <select id="log-scope">
-                    <option value="entire">Entire Series / Movie / Book</option>
-                    <option value="season">Specific Season</option>
-                    <option value="episode">Specific Episode</option>
-                </select>
-            </div>
-
-            <div id="book-input-group" class="input-group" style="display:none;">
-                <div style="display: flex; gap: 10px;">
-                    <label id="progress-label">Current Progress</label>
-                    <input type="number" id="book-chapter" placeholder="Chapter #" style="flex: 1;">
-                    <input type="number" id="book-page" placeholder="Page #" style="flex: 1;">
-                </div>
-                <div id="book-entire-group" class="input-group" style="display:none; margin-top: 15px;">
-                    <label>Custom Page Count (Optional)</label>
-                    <input type="number" id="book-custom-pages" placeholder="Override API page count..." style="width: 100%; background: rgba(0,0,0,0.4); color: white; border: 1px solid var(--glass-border); padding: 12px; border-radius: 8px; box-sizing: border-box;">
-                    <small style="color: #9ab; font-size: 0.8rem; display: block; margin-top: 5px;">Leave blank to use the official book page count.</small>
-                </div>
-            </div>
-
-            <div id="youtube-input-group" class="input-group" style="display:none;">
-                <label>Video Duration (Minutes)</label>
-                <input type="number" id="youtube-duration" placeholder="e.g., 15" style="width: 100%; background: rgba(0,0,0,0.4); color: white; border: 1px solid var(--glass-border); padding: 12px; border-radius: 8px; box-sizing: border-box;">
-            </div>
-
-            <div id="track-input-group" class="input-group" style="display:none;">
-                <label>Select Track</label>
-                <select id="track-select" style="width: 100%; background: rgba(0,0,0,0.4); color: white; border: 1px solid var(--glass-border); padding: 12px; border-radius: 8px; box-sizing: border-box;"></select>
-            </div>
-
-            <div id="dropdown-group" class="tracker-controls" style="display:none;">
-                <select id="season-select"></select>
-                <select id="episode-select" style="display:none;"></select>
-            </div>
-
-            <div class="media-actions">
-                <button id="like-btn" class="action-btn-icon">
-                    <span class="heart-icon">❤</span> Like
+        <main id="log-content" class="log-container" hidden aria-busy="true">
+            <nav class="log-back-nav" aria-label="Back">
+                <button type="button" id="back-to-details-btn" class="secondary-btn log-back-btn">
+                    ← Cancel &amp; Go Back
                 </button>
-                <div class="status-toggles">
-                    <button id="rewatch-btn" class="secondary-btn">Mark as Rewatch</button>
+            </nav>
+
+            <div class="log-card">
+                <div class="log-title-group">
+                    <h1 id="media-title">Loading...</h1>
+                    <span id="log-media-badge" class="badge"></span>
+                </div>
+
+                <div id="stats-warning-banner" class="stats-warning-banner" role="status">
+                    <span id="stats-warning-text"></span>
+                </div>
+
+                <div class="input-group">
+                    <label for="log-scope">What are you logging?</label>
+                    <select id="log-scope">
+                        <option value="entire">Entire Series / Movie / Book</option>
+                        <option value="season">Specific Season</option>
+                        <option value="episode">Specific Episode</option>
+                    </select>
+                </div>
+
+                <div id="book-input-group" class="input-group">
+                    <div class="progress-row" role="group" aria-labelledby="progress-label">
+                        <label id="progress-label">Current Progress</label>
+                        <input
+                            type="number"
+                            id="book-chapter"
+                            placeholder="Chapter #"
+                            aria-label="Chapter number"
+                        />
+                        <input
+                            type="number"
+                            id="book-page"
+                            placeholder="Page #"
+                            aria-label="Page number"
+                        />
+                    </div>
+                    <div id="book-entire-group" class="input-group">
+                        <label for="book-custom-pages">Custom Page Count (Optional)</label>
+                        <input
+                            type="number"
+                            id="book-custom-pages"
+                            placeholder="Override API page count..."
+                        />
+                        <small class="input-hint">
+                            Leave blank to use the official book page count.
+                        </small>
+                    </div>
+                </div>
+
+                <div id="youtube-input-group" class="input-group">
+                    <label for="youtube-duration">Video Duration (Minutes)</label>
+                    <input type="number" id="youtube-duration" placeholder="e.g., 15" />
+                </div>
+
+                <div id="track-input-group" class="input-group">
+                    <label for="track-select">Select Track</label>
+                    <select id="track-select"></select>
+                </div>
+
+                <div id="dropdown-group" class="tracker-controls">
+                    <select id="season-select" aria-label="Season"></select>
+                    <select id="episode-select" aria-label="Episode"></select>
+                </div>
+
+                <div class="media-actions">
+                    <button
+                        type="button"
+                        id="like-btn"
+                        class="action-btn-icon"
+                        aria-pressed="false"
+                    >
+                        <span class="heart-icon" aria-hidden="true">❤</span> Like
+                    </button>
+                    <div class="status-toggles">
+                        <button
+                            type="button"
+                            id="rewatch-btn"
+                            class="secondary-btn"
+                            aria-pressed="false"
+                        >
+                            Mark as Rewatch
+                        </button>
+                    </div>
+                </div>
+
+                <div class="rating-section">
+                    <div id="star-rater" class="star-input" role="group" aria-label="Rating">
+                        <span class="star" data-value="1">★</span>
+                        <span class="star" data-value="2">★</span>
+                        <span class="star" data-value="3">★</span>
+                        <span class="star" data-value="4">★</span>
+                        <span class="star" data-value="5">★</span>
+                    </div>
+                    <div id="rating-display" class="rating-display" aria-live="polite">
+                        0.0 Stars
+                    </div>
+
+                    <input type="date" id="watched-date" aria-label="Watched date" />
+                    <div id="tags-display-container" class="tags-pill-container"></div>
+                    <input
+                        type="text"
+                        id="log-tags-input"
+                        placeholder="Add a tag and press Enter..."
+                        aria-label="Add a tag"
+                    />
+                    <textarea
+                        id="user-notes"
+                        placeholder="Write your thoughts..."
+                        aria-label="Review notes"
+                    ></textarea>
+                    <button type="button" id="save-log-btn" class="primary-btn">
+                        Save to Diary
+                    </button>
                 </div>
             </div>
+        </main>
 
-            <div class="rating-section">
-                <div id="star-rater" class="star-input">
-                    <span class="star" data-value="1">★</span>
-                    <span class="star" data-value="2">★</span>
-                    <span class="star" data-value="3">★</span>
-                    <span class="star" data-value="4">★</span>
-                    <span class="star" data-value="5">★</span>
-                </div>
-                <div id="rating-display" style="color: #9ab; text-align: center; margin-bottom: 10px;">0.0 Stars</div>
-
-                <input type="date" id="watched-date">
-                <div id="tags-display-container" class="tags-pill-container"></div>
-                <input type="text" id="log-tags-input" placeholder="Add a tag and press Enter...">
-                <textarea id="user-notes" placeholder="Write your thoughts..."></textarea>
-                <button id="save-log-btn" class="primary-btn">Save to Diary</button>
-            </div>
-        </div>
-    </main>
-    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-    <script type="module" src="js/log.js"></script>
-    <script type="module" src="js/components/AppHeader.js"></script>
-</body>
+        <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+        <script type="module" src="js/log.js"></script>
+        <script type="module" src="js/components/AppHeader.js"></script>
+    </body>
 </html>
