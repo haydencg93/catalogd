@@ -1,0 +1,40 @@
+name: Nightly Generated Lists Worker
+
+on:
+    schedule:
+        - cron: "11 0 * * *"
+    workflow_dispatch:
+
+jobs:
+    update-generated-lists:
+        runs-on: ubuntu-latest
+        permissions:
+            contents: read
+
+        steps:
+            - name: Checkout Code
+              uses: actions/checkout@v4
+
+            - name: Setup Node.js
+              uses: actions/setup-node@v4
+              with:
+                  node-version: "22"
+
+            - name: Install Dependencies
+              run: |
+                  cd generatedListsWorker
+                  npm install --no-audit --no-fund
+
+            - name: Run Worker Tests
+              run: |
+                  cd generatedListsWorker
+                  npm test
+
+            - name: Run Generated Lists Updater
+              env:
+                  SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+                  SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+                  TMDB_TOKEN: ${{ secrets.TMDB_TOKEN }}
+              run: |
+                  cd generatedListsWorker
+                  node update_generated_lists.js

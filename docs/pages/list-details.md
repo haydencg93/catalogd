@@ -73,6 +73,12 @@ The Owner can click "Collaborators" to open `#collab-modal`. By typing a usernam
 
 Clicking "Edit List" opens `#edit-list-modal`, exposing settings for the list's name, description, privacy toggle, and a checkbox to enable/disable "Ranked" mode. If the list is tiered, an `#edit-tier-colors-section` appears, generating HTML5 color pickers (`<input type="color">`) for each tier letter. Saving these edits updates the `media_lists` row and forces a re-render of the layout.
 
+## Generated Lists (Read-Only)
+
+A URL with `?generated=<list_key>` opens a private generated list instead of a `media_lists` row. The page reads the signed-in user's `generated_lists` row and its `generated_list_items`. Generated lists do not show **Add to List**, **Custom Card**, **Reorder Items**, **Edit List**, or **Collaborators** controls, and item cards have no remove button. Row Level Security grants users read-only access to their own generated rows.
+
+Items are rendered in two tier-style sections: **TV** uses `--tv-tag`, and **Anime (TV)** uses `--anime-tag`. Both sections stay visible with an empty message when they have no items. Each card shows its media badge, the section's rank position from the worker, and the season name as subtext under the show title. Clicking a card opens the show's `details.html` page.
+
 ## Mobile Responsiveness
 
 The `list-details.css` file uses strict media queries (`max-width: 768px`) to ensure complex layouts remain usable on mobile devices.

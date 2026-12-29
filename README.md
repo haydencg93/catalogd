@@ -30,6 +30,7 @@ Catalogd features a modular design where different media types unlock different 
 - **Tier Lists:** When creating a new list, toggle "Tiered List." This allows you to rank media into S, A, B, C, D, F, and NS (Not Sorted) categories with customizable hex colors for each tier row.
 - **Custom Cards:** Can't find a niche YouTube video or an indie zine in the search engine? Click "+ Custom Card" inside any of your lists to upload your own image, title, and media type.
 - **Collaborative Lists:** As a list owner, click "Collaborators" and type a friend's username to grant them edit access. They will be able to add, remove, and reorder items on your list.
+- **Generated for You:** Your own Lists page has a private **Generated for You** tab after **Tier Lists**. Its first list, **New Seasons to Watch**, shows followed TV and anime shows with a released season you have not logged. A nightly worker builds these read-only lists from your profile follow ranks.
 
 #### Discovery & Fandoms
 
@@ -101,6 +102,7 @@ This section provides a technical breakdown of Catalogd's background architectur
 |  - generate_embeddings : Xenova Transformers -> 384-dim Vectors -> Qdrant DB          |
 |  - update_stats.js     : Aggregation Worker (Actor/Director Tallies + Openverse)      |
 |  - update_vibes.js     : Visual Vibe Resolver (Openverse OAuth2 + Keyword Overrides)  |
+|  - update_generated_lists.js : Read-Only Generated Lists Worker (TMDB + Follows)      |
 +---------------------------------------------------------------------------------------+
 
 ```
@@ -277,6 +279,24 @@ await qdrant.upsert("movies", {
 
 6. Updates `vibes_control` with image URLs and attribution objects.
 
+### G. Generated Lists Worker (`update_generated_lists.js`)
+
+- **Purpose**: Builds private, read-only generated lists for each user. The current generator is **New Seasons to Watch**.
+
+- **Mechanism**:
+
+1. Reads all `profiles`, followed TV/anime rows from `user_fandoms` (`media_type = 'tv'`), TV `media_logs`, `episode_logs`, and existing generated list rows.
+
+2. Fetches each followed show from TMDB and picks the latest regular season whose `air_date` is on or before today. Specials and unreleased seasons are ignored.
+
+3. Keeps a show when the user has not logged that season or the entire series with a `watched_on` date on or after the season's air date. A fully checked season in `episode_logs` also counts as watched.
+
+4. Ranks the remaining shows inside **TV** and **Anime (TV)** sections with `user_fandoms.rank`, then upserts `generated_lists` and `generated_list_items` with the service role key.
+
+5. Keeps the previous row for a show when TMDB fails, so a temporary outage does not remove items.
+
+Apply `supabase/migrations/20261229000000_create_generated_lists.sql` before the first worker run. The workflow is `.github/workflows/update-generated-lists.yml` and runs nightly at `00:11 UTC`.
+
 ## 2. External API Reference
 
 | Service         | Primary Endpoints Used                                                                              | Authentication Method                       | Usage Context                                                 |
@@ -337,6 +357,8 @@ Catalogd relies on a heavily relational PostgreSQL database via Supabase to main
 
 - **`list_collaborators`**: A junction table that links secondary users to a `list_id`, granting them edit permissions.
 
+- **`generated_lists` & `generated_list_items`**: Store private, read-only generated lists and their ranked TV/anime items. Users can only select their own rows; the service role worker writes them. `generated_lists.is_public` is always `false`.
+
 ### Fandom & Personalization
 
 - **`user_fandoms` & `user_characters`**: Stores the user's followed franchise collections and fictional characters/actors, complete with manual ranking integers.
@@ -368,6 +390,8 @@ Catalogd performs its heavy lifting starting at midnight UTC (`0 0 * * *`) via s
 - **Nightly Vibe Updater (`nightly-vibes.yml`):** Targets the `vibes` directory, running `update_vibes.js` to query the Openverse API and map new background art for users whose tastes have changed.
 
 - **Nightly User Stats Queue (`update-stats.yml`):** Targets the `statsWorker` directory, running `update_stats.js` to aggregate heavy analytical data (like top actors and directors) for user profiles.
+
+- **Nightly Generated Lists Worker (`update-generated-lists.yml`):** Targets the `generatedListsWorker` directory, running `update_generated_lists.js` at `00:11 UTC` to rebuild each user's private, read-only generated lists from followed TV/anime shows and their watch history.
 
 - **Anime Filler Scraper (`scrape-anime.yml`):** Targets the `animeFillerListApi` directory, running `index.js` to scrape new episode data. Notably, this workflow also features a `workflow_dispatch` trigger, allowing administrators to manually trigger a scrape for a specific anime by providing an `anime_name` input directly from the GitHub UI.
 

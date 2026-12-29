@@ -76,6 +76,16 @@ body.list-details-page .profile-container {
     display: none;
 }
 
+/* Generated lists are read-only. Keep edit controls hidden even without JS. */
+body.list-details-page.is-generated-list .list-controls,
+body.list-details-page.is-generated-list #add-to-list-section,
+body.list-details-page.is-generated-list #reorder-controls-container,
+body.list-details-page.is-generated-list #edit-list-modal,
+body.list-details-page.is-generated-list #custom-card-modal,
+body.list-details-page.is-generated-list #collab-modal {
+    display: none !important;
+}
+
 #context-profile-btn {
     margin-right: 10px;
 }
@@ -512,6 +522,46 @@ body.list-details-page .sortable-chosen {
 body.list-details-page .tiered-list-container .media-card {
     flex: 0 0 110px;
     width: 110px;
+}
+
+/* =========================================
+   GENERATED FOR YOU LISTS (READ-ONLY)
+   ========================================= */
+
+.generated-section-label {
+    flex: 0 0 112px;
+    width: 112px;
+    padding: 12px 8px;
+    border-right: 1px solid var(--border-soft);
+    background: var(--section-bg, var(--tv-tag));
+    color: var(--media-tag-text);
+    font-size: clamp(1rem, 2.2vw, 1.15rem);
+    line-height: 1.2;
+    overflow-wrap: anywhere;
+}
+
+.generated-section-content {
+    align-content: flex-start;
+    min-height: 100px;
+}
+
+.generated-section-empty {
+    flex: 1 1 100%;
+    margin: 0;
+    padding: 12px 4px;
+    color: var(--text-muted);
+    font-size: var(--text-sm);
+    line-height: 1.5;
+}
+
+body.list-details-page .generated-list-container .media-card {
+    flex: 0 0 132px;
+    width: 132px;
+}
+
+body.list-details-page .generated-card .card-source-meta {
+    color: var(--text-soft);
+    font-weight: 500;
 }
 
 /* =========================================
@@ -971,6 +1021,20 @@ body.list-details-page .collab-add-btn {
         flex: 0 0 calc(50% - 4px);
         width: calc(50% - 4px);
         min-width: 0;
+    }
+
+    .generated-section-row {
+        flex-direction: column;
+    }
+
+    .generated-section-label {
+        flex: 0 0 auto;
+        justify-content: flex-start;
+        width: 100%;
+        padding: 10px 12px;
+        border-right: 0;
+        border-bottom: 1px solid var(--border-soft);
+        text-align: left;
     }
 
     .search-container {

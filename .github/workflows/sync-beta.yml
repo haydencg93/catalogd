@@ -50,6 +50,7 @@ jobs:
               "scrape-anime.yml",
               "scrape-anime(1).yml",
               "update-stats.yml",
+              "update-generated-lists.yml",
           ]
 
           for filename in workflow_files:

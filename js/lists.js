@@ -4,6 +4,11 @@ import { getSupabaseClient } from "./core/supabase.js";
 import "./components/AppLoader.js";
 import { normalizeOpenLibraryId } from "./core/media.js";
 import { processFetchedLists, filterListsByCategory } from "./logic/lists-logic.js";
+import {
+    getGeneratedListCount,
+    getGeneratedListDefinition,
+    getGeneratedPreviewItems,
+} from "./logic/generated-lists-logic.js";
 import { withSectionLoader } from "./core/utils.js";
 
 // Transparent 1x1 GIF. The CSS background shows the themed fallback art.
@@ -16,6 +21,8 @@ let supabaseClient = null;
 
 // Global vars
 let allFetchedLists = [];
+let generatedLists = [];
+let generatedListsError = false;
 let currentListTab = "owned";
 let isManagingLists = false;
 let listsSortableInstance = null;
@@ -30,6 +37,7 @@ const LIST_TAB_MESSAGES = {
     owned: "Gathering your owned lists...",
     shared: "Gathering lists shared with you...",
     tier: "Gathering your tier lists...",
+    generated: "Gathering your generated lists...",
 };
 
 function escapeHtml(value) {
@@ -69,6 +77,18 @@ async function loadLists() {
     if (!listOwnerId) {
         window.location.href = "index.html";
         return;
+    }
+
+    const generatedTab = document.getElementById("generated-lists-tab");
+    if (generatedTab) generatedTab.hidden = !isViewerOwner;
+
+    const requestedTab = params.get("tab");
+    if (
+        requestedTab &&
+        Object.prototype.hasOwnProperty.call(LIST_TAB_MESSAGES, requestedTab) &&
+        (requestedTab !== "generated" || isViewerOwner)
+    ) {
+        currentListTab = requestedTab;
     }
 
     if (!isViewerOwner) {
@@ -143,9 +163,9 @@ async function loadLists() {
 
     // Reorder Button Logic
     manageListsBtn.onclick = () => {
+        if (currentListTab === "generated") return;
         isManagingLists = true;
-        manageListsBtn.style.display = "none";
-        saveListsBtn.style.display = "inline-block";
+        syncListsReorderControls();
         renderFilteredLists();
     };
 
@@ -155,8 +175,7 @@ async function loadLists() {
         try {
             await saveListsOrder();
             isManagingLists = false;
-            saveListsBtn.style.display = "none";
-            manageListsBtn.style.display = "inline-block";
+            syncListsReorderControls();
             renderFilteredLists();
         } catch (err) {
             alert(`Error saving order: ${err.message}`);
@@ -211,6 +230,13 @@ async function fetchUserLists(userId, currentUserId) {
             isViewerOwner,
         );
 
+        if (isViewerOwner) {
+            await fetchGeneratedLists(listOwnerId);
+        } else {
+            generatedLists = [];
+            generatedListsError = false;
+        }
+
         await applyListFilter(currentListTab, { showLoader: false });
     } catch (err) {
         console.error("Critical Fetch Error:", err);
@@ -219,11 +245,62 @@ async function fetchUserLists(userId, currentUserId) {
     }
 }
 
+async function fetchGeneratedLists(userId) {
+    try {
+        const { data, error } = await supabaseClient
+            .from("generated_lists")
+            .select(
+                "id, user_id, list_key, name, description, generated_at, generated_list_items(media_id, media_type, is_anime, media_title, image_url, season_number, season_name, season_air_date, profile_rank, rank, added_at)",
+            )
+            .eq("user_id", userId)
+            .order("generated_at", { ascending: false });
+
+        if (error) throw error;
+
+        generatedLists = (data || []).map((list) => ({
+            ...list,
+            generated_list_items: list.generated_list_items || [],
+        }));
+        generatedListsError = false;
+    } catch (error) {
+        console.warn("Unable to load generated lists:", error);
+        generatedLists = [];
+        generatedListsError = true;
+    }
+}
+
+function syncListsReorderControls() {
+    const manageListsBtn = document.getElementById("manage-lists-btn");
+    const saveListsBtn = document.getElementById("save-lists-order-btn");
+    const reorderActions = document.querySelector(".lists-reorder-actions");
+    if (!manageListsBtn || !saveListsBtn) return;
+
+    const shouldHide = !isViewerOwner || currentListTab === "generated";
+    if (reorderActions) reorderActions.style.display = shouldHide ? "none" : "flex";
+
+    if (shouldHide) {
+        manageListsBtn.style.display = "none";
+        saveListsBtn.style.display = "none";
+        return;
+    }
+
+    manageListsBtn.style.display = isManagingLists ? "none" : "inline-block";
+    saveListsBtn.style.display = isManagingLists ? "inline-block" : "none";
+}
+
 // ----------------------------------------
 // State Management & Filtering
 // ----------------------------------------
 async function applyListFilter(category, { showLoader = true } = {}) {
     currentListTab = category;
+
+    if (category === "generated" && isManagingLists) {
+        isManagingLists = false;
+        if (listsSortableInstance) {
+            listsSortableInstance.destroy();
+            listsSortableInstance = null;
+        }
+    }
 
     // Update Tab UI
     document.querySelectorAll("#lists-filter-nav .filter-btn").forEach((btn) => {
@@ -231,6 +308,8 @@ async function applyListFilter(category, { showLoader = true } = {}) {
         btn.classList.toggle("active", isActive);
         btn.setAttribute("aria-pressed", String(isActive));
     });
+
+    syncListsReorderControls();
 
     const container = document.getElementById("lists-container");
     const message = LIST_TAB_MESSAGES[category] || "Gathering your lists...";
@@ -338,6 +417,11 @@ async function renderFilteredLists(isCurrent = () => true) {
         listsSortableInstance = null;
     }
 
+    if (currentListTab === "generated") {
+        renderGeneratedLists(container, isCurrent);
+        return;
+    }
+
     // Delegate to pure logic function
     const filtered = filterListsByCategory(allFetchedLists, currentListTab, listOwnerId);
 
@@ -432,6 +516,83 @@ async function renderFilteredLists(isCurrent = () => true) {
             ghostClass: "sortable-ghost",
         });
     }
+}
+
+function renderGeneratedLists(container, isCurrent = () => true) {
+    if (!isCurrent()) return;
+
+    if (generatedListsError) {
+        container.innerHTML =
+            "<p class='meta lists-message is-error'>Unable to load generated lists right now.</p>";
+        return;
+    }
+
+    if (generatedLists.length === 0) {
+        container.innerHTML =
+            "<p class='meta lists-message'>No generated lists yet. They update automatically.</p>";
+        return;
+    }
+
+    container.innerHTML = "";
+
+    generatedLists.forEach((list) => {
+        const definition = getGeneratedListDefinition(list.list_key);
+        const name = list.name || definition?.name || "Generated List";
+        const itemCount = getGeneratedListCount(list);
+        const listHref = `list-details.html?generated=${encodeURIComponent(list.list_key)}`;
+        const previewItems = getGeneratedPreviewItems(list, 3);
+
+        const listCard = document.createElement("div");
+        listCard.className = "list-card generated-list-card";
+        listCard.setAttribute("data-generated-key", list.list_key);
+        listCard.tabIndex = 0;
+        listCard.setAttribute("role", "link");
+        listCard.setAttribute(
+            "aria-label",
+            `${name}, ${itemCount} ${itemCount === 1 ? "item" : "items"}`,
+        );
+
+        const openList = () => {
+            window.location.href = listHref;
+        };
+        listCard.onclick = openList;
+        listCard.addEventListener("keydown", (event) => {
+            if (event.key === "Enter" || event.key === " ") {
+                event.preventDefault();
+                openList();
+            }
+        });
+
+        let postersHtml = '<div class="list-poster-preview">';
+        if (previewItems.length === 0) {
+            postersHtml += '<span class="generated-preview-empty">No new seasons yet</span>';
+        } else {
+            previewItems.forEach((item) => {
+                const customArt = customImgsMap.get(`tv_${String(item.media_id)}`);
+                const posterUrl = customArt?.custom_poster || item.image_url || FALLBACK_IMG;
+                const missingClass = posterUrl === FALLBACK_IMG ? " is-missing" : "";
+                postersHtml += `<img src="${escapeHtml(posterUrl)}" class="preview-poster${missingClass}" loading="lazy" decoding="async" alt="" data-type="tv">`;
+            });
+        }
+        postersHtml += "</div>";
+
+        listCard.innerHTML = `
+            ${postersHtml}
+            <div class="list-card-content">
+                <div class="list-card-top">
+                    <h3 class="list-card-title">${escapeHtml(name)}</h3>
+                    <div class="list-card-badges">
+                        <span class="collab-badge is-private">Private</span>
+                        <span class="collab-badge is-generated">Generated</span>
+                    </div>
+                </div>
+                <p class="list-card-count">${itemCount} ${itemCount === 1 ? "item" : "items"}</p>
+            </div>
+        `;
+
+        if (!isCurrent()) return;
+        container.appendChild(listCard);
+    });
 }
 
 // ----------------------------------------

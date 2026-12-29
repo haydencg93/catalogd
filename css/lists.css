@@ -420,6 +420,24 @@ body.lists-page .sortable-ghost {
     color: var(--text);
 }
 
+.collab-badge.is-generated {
+    border-color: var(--text-accent);
+    background: transparent;
+    color: var(--text-accent);
+}
+
+.generated-preview-empty {
+    padding: 8px;
+    color: var(--text-muted);
+    font-size: var(--text-sm);
+    line-height: 1.4;
+    text-align: center;
+}
+
+body.lists-page #lists-filter-nav .filter-btn[hidden] {
+    display: none;
+}
+
 /* Context button injected into the shared header for shared lists. */
 .context-profile-btn {
     margin-right: 10px;

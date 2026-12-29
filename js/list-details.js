@@ -10,6 +10,10 @@ import {
     classifyTMDBItems,
 } from "./core/media.js";
 import { createDialog } from "./core/motion.js";
+import {
+    getGeneratedListDefinition,
+    groupGeneratedItems,
+} from "./logic/generated-lists-logic.js";
 
 /* global Sortable */
 
@@ -26,11 +30,13 @@ let currentItems = [];
 let sortableInstance = null;
 let sortableInstances = [];
 let isOwner = false;
+let isGeneratedList = false;
 const customImgsMap = new Map();
 
 // Get parameters
 const params = new URLSearchParams(window.location.search);
 const listId = params.get("id");
+const generatedKey = params.get("generated");
 const listDetailsLoader = document.getElementById("list-details-page-loader");
 const listDetailsContent = document.getElementById("list-details-content");
 
@@ -139,7 +145,7 @@ async function loadListDetails() {
 
     PROXY_URL = config.proxy_url;
 
-    if (!listId) {
+    if (!listId && !generatedKey) {
         window.location.href = "index.html";
         return;
     }
@@ -149,6 +155,11 @@ async function loadListDetails() {
         data: { user },
     } = await supabaseClient.auth.getUser();
     const currentUserId = user?.id;
+
+    if (generatedKey) {
+        await loadGeneratedListDetails(generatedKey, currentUserId);
+        return;
+    }
 
     // 3. Fetch List Details
     const { data: fetchedList, error: listError } = await supabaseClient
@@ -432,6 +443,92 @@ async function loadListDetails() {
     }
 }
 
+async function loadGeneratedListDetails(key, currentUserId) {
+    const definition = getGeneratedListDefinition(key);
+    if (!definition) {
+        alert("Generated list not found.");
+        window.location.href = "lists.html?tab=generated";
+        return;
+    }
+
+    if (!currentUserId) {
+        alert("Sign in to view your generated lists.");
+        window.location.href = "index.html";
+        return;
+    }
+
+    isGeneratedList = true;
+    isOwner = false;
+    isRanked = false;
+    isTiered = false;
+    document.body.classList.add("is-generated-list");
+
+    const hiddenSections = [
+        document.querySelector(".list-controls"),
+        document.getElementById("add-to-list-section"),
+        document.getElementById("reorder-controls-container"),
+    ];
+    hiddenSections.forEach((element) => {
+        if (element) element.style.display = "none";
+    });
+
+    const { data: customImgs } = await supabaseClient
+        .from("custom_imgs")
+        .select("*")
+        .eq("user_id", currentUserId);
+    if (customImgs) {
+        customImgs.forEach((img) => {
+            customImgsMap.set(`${img.media_type}_${img.media_id}`, img);
+        });
+    }
+
+    const { data: generated, error: generatedError } = await supabaseClient
+        .from("generated_lists")
+        .select("*")
+        .eq("user_id", currentUserId)
+        .eq("list_key", key)
+        .maybeSingle();
+    if (generatedError) throw generatedError;
+
+    let items = [];
+    if (generated) {
+        const { data: fetchedItems, error: itemsError } = await supabaseClient
+            .from("generated_list_items")
+            .select("*")
+            .eq("list_id", generated.id)
+            .order("is_anime", { ascending: true })
+            .order("rank", { ascending: true });
+        if (itemsError) throw itemsError;
+        items = fetchedItems || [];
+    }
+
+    currentItems = items;
+    const name = generated?.name || definition.name;
+    const description = generated?.description || definition.description;
+
+    document.title = `Catalogd | ${name}`;
+    document.getElementById("list-name").textContent = name;
+    document.getElementById("list-desc").textContent = description;
+
+    const itemsHeading = document.querySelector("#list-details-content > h2");
+    if (itemsHeading) itemsHeading.textContent = "Unwatched Seasons";
+
+    const navActions = document.querySelector(".nav-actions");
+    if (navActions && !document.getElementById("back-to-generated-lists-btn")) {
+        const backBtn = document.createElement("button");
+        backBtn.type = "button";
+        backBtn.id = "back-to-generated-lists-btn";
+        backBtn.className = "secondary-btn context-profile-btn";
+        backBtn.textContent = "← Back to Lists";
+        backBtn.addEventListener("click", () => {
+            window.location.href = "lists.html?tab=generated";
+        });
+        navActions.prepend(backBtn);
+    }
+
+    await renderList();
+}
+
 // ----------------------------------------
 // Data Fetching & Rendering
 // ----------------------------------------
@@ -463,6 +560,11 @@ async function renderList() {
     }
     sortableInstances.forEach((inst) => inst.destroy());
     sortableInstances = [];
+
+    if (isGeneratedList) {
+        renderGeneratedList(container);
+        return;
+    }
 
     if (currentItems.length === 0) {
         container.innerHTML = "<p class='meta'>No items in this list yet.</p>";
@@ -588,6 +690,90 @@ async function createListCard(item, index, listType) {
     }
 
     return card;
+}
+
+function createGeneratedCard(item, index) {
+    const title = item.media_title || "Unknown";
+    const fallbackSeasonName = item.season_number
+        ? `Season ${item.season_number}`
+        : "New season";
+    const seasonName = item.season_name || fallbackSeasonName;
+    const badgeItem = { media_type: "tv", is_anime: item.is_anime === true };
+    const badgeHtml = `<span class="${escapeHtml(getMediaBadgeClass(badgeItem))}">${escapeHtml(getMediaBadgeLabel(badgeItem))}</span>`;
+    const customArt = customImgsMap.get(`tv_${String(item.media_id)}`);
+    const poster = customArt?.custom_poster || item.image_url || FALLBACK_IMAGE;
+    const rankValue = Number(item.rank);
+    const rank = Number.isFinite(rankValue) && rankValue > 0 ? rankValue : index + 1;
+
+    const card = document.createElement("div");
+    card.className = "media-card generated-card";
+    card.dataset.type = "tv";
+    card.dataset.id = String(item.id || item.media_id);
+    card.tabIndex = 0;
+    card.setAttribute("role", "link");
+    card.setAttribute("aria-label", `${title}, ${seasonName}`);
+
+    card.innerHTML = `
+        <div class="poster-wrapper">
+            <div class="rank-badge">#${rank}</div>
+            <img src="${escapeHtml(poster)}" alt="${escapeHtml(title)}" data-fallback="${FALLBACK_IMAGE}">
+            ${badgeHtml}
+        </div>
+        <div class="media-info">
+            <div class="title">${escapeHtml(title)}</div>
+            <div class="meta card-source-meta">${escapeHtml(seasonName)}</div>
+        </div>
+    `;
+
+    const openDetails = () => {
+        window.location.href = `details.html?id=${encodeURIComponent(item.media_id)}&type=tv`;
+    };
+    card.addEventListener("click", openDetails);
+    card.addEventListener("keydown", (event) => {
+        if (event.key === "Enter" || event.key === " ") {
+            event.preventDefault();
+            openDetails();
+        }
+    });
+
+    return card;
+}
+
+function renderGeneratedList(container) {
+    container.classList.remove("list-items-grid");
+    container.classList.add("tiered-list-container", "generated-list-container");
+    const sections = groupGeneratedItems(currentItems);
+
+    sections.forEach((section) => {
+        const sectionRow = document.createElement("div");
+        sectionRow.className = "tier-row generated-section-row";
+        sectionRow.dataset.generatedSection = section.key;
+
+        const label = document.createElement("div");
+        label.className = "tier-label generated-section-label";
+        label.style.setProperty("--section-bg", `var(${section.colorVar})`);
+        label.textContent = section.label;
+
+        const content = document.createElement("div");
+        content.className = "tier-content generated-section-content";
+        content.dataset.section = section.key;
+        sectionRow.append(label, content);
+        container.appendChild(sectionRow);
+
+        if (section.items.length === 0) {
+            const empty = document.createElement("p");
+            empty.className = "meta generated-section-empty";
+            empty.textContent = section.isAnime
+                ? "No new anime seasons right now."
+                : "No new TV seasons right now.";
+            content.appendChild(empty);
+            return;
+        }
+
+        section.items.forEach((item, index) => {
+            content.appendChild(createGeneratedCard(item, index));
+        });
+    });
 }
 
 async function renderStandardList(container) {
@@ -1114,7 +1300,7 @@ window.removeItem = async (itemId, event) => {
 async function initListDetails() {
     try {
         await loadListDetails();
-        if (!listId) return;
+        if (!listId && !generatedKey) return;
         listDetailsLoader.stop();
         listDetailsContent.hidden = false;
         listDetailsContent.setAttribute("aria-busy", "false");

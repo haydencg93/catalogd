@@ -45,6 +45,12 @@ These posters are rendered inside a `.list-poster-preview` container. The CSS ut
 
 
 
+## Generated for You
+
+Owners see a fourth tab, **Generated for You**, after **Tier Lists**. The tab is hidden on other users' lists pages because generated lists are private. It reads `generated_lists` and nested `generated_list_items` rows from Supabase. A background worker builds these rows; the browser never writes to them.
+
+Generated list cards show the list name, item count, **Private** and **Generated** badges, and up to three preview posters. The preview uses the item's stored poster, with the user's custom poster override applied first. Clicking a card opens `list-details.html?generated=<list_key>`. The **Reorder Lists** controls are hidden while this tab is active.
+
 ## Mobile Adaptability
 
 When the viewport width drops below 768px, `lists.css` forces the layout to adapt significantly:
