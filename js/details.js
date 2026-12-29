@@ -3151,10 +3151,10 @@ function displayBookLinks(title, authorName) {
             <span class="provider-type-label">Check libraries</span>
             <div class="provider-icons">
                 <a href="https://search.worldcat.org/search?q=${query}" target="_blank" class="provider-link">
-                    <img src="${logos.worldcat}" class="provider-logo" title="WorldCat">
+                    <img src="${logos.worldcat}" class="provider-logo provider-logo--book" title="WorldCat">
                 </a>
                 <a href="https://www.overdrive.com/search?q=${query}" target="_blank" class="provider-link">
-                    <img src="${logos.overdrive}" class="provider-logo" title="OverDrive">
+                    <img src="${logos.overdrive}" class="provider-logo provider-logo--book" title="OverDrive">
                 </a>
             </div>
         </div>
@@ -3162,13 +3162,13 @@ function displayBookLinks(title, authorName) {
             <span class="provider-type-label">Buy Used or New</span>
             <div class="provider-icons">
                 <a href="https://www.thriftbooks.com/browse/?b.search=${query}" target="_blank" class="provider-link">
-                    <img src="${logos.thriftbooks}" class="provider-logo" title="ThriftBooks">
+                    <img src="${logos.thriftbooks}" class="provider-logo provider-logo--book" title="ThriftBooks">
                 </a>
                 <a href="https://www.betterworldbooks.com/search/results?q=${query}" target="_blank" class="provider-link">
-                    <img src="${logos.bwb}" class="provider-logo" title="Better World Books">
+                    <img src="${logos.bwb}" class="provider-logo provider-logo--book" title="Better World Books">
                 </a>
                 <a href="https://www.amazon.com/s?k=${query}" target="_blank" class="provider-link">
-                    <img src="${logos.amazon}" class="provider-logo" title="Amazon">
+                    <img src="${logos.amazon}" class="provider-logo provider-logo--book" title="Amazon">
                 </a>
             </div>
         </div>
@@ -3176,7 +3176,7 @@ function displayBookLinks(title, authorName) {
             <span class="provider-type-label">Audiobooks</span>
             <div class="provider-icons">
                 <a href="https://www.chirpbooks.com/search?q=${query}" target="_blank" class="provider-link">
-                    <img src="${logos.chirp}" class="provider-logo" title="Chirp">
+                    <img src="${logos.chirp}" class="provider-logo provider-logo--book" title="Chirp">
                 </a>
             </div>
         </div>

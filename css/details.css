@@ -11,8 +11,14 @@ body {
 }
 
 body {
-    /* Logo/favicon tiles stay white in both themes so brand marks keep contrast. */
+    /* Logo/favicon tiles match the theme so brand marks sit in a fitting frame. */
+    --details-logo-tile: #1b1f27;
+    --details-logo-border: rgb(0 0 0 / 60%);
+}
+
+:root[data-theme="light"] body {
     --details-logo-tile: #fff;
+    --details-logo-border: rgb(255 255 255 / 85%);
 }
 
 /* =========================================
@@ -860,7 +866,7 @@ body {
     box-sizing: border-box;
     padding: 4px;
     border-radius: 10px;
-    border: 1px solid var(--border-soft);
+    border: 1px solid var(--details-logo-border);
     background: var(--details-logo-tile);
     object-fit: contain;
     transition: transform var(--dur-hover) var(--ease-out);
@@ -869,6 +875,11 @@ body {
 .provider-logo--lg {
     width: 60px;
     height: 60px;
+}
+
+.provider-logo--book {
+    /* Transparent book favicons keep a light backing in every theme. */
+    --details-logo-tile: #fff;
 }
 
 .provider-logo:hover {
