@@ -11,6 +11,7 @@ import {
 } from "./core/media.js";
 import { createDialog } from "./core/motion.js";
 import {
+    formatGeneratedSeasonSubtext,
     getGeneratedListDefinition,
     groupGeneratedItems,
 } from "./logic/generated-lists-logic.js";
@@ -694,10 +695,7 @@ async function createListCard(item, index, listType) {
 
 function createGeneratedCard(item, index) {
     const title = item.media_title || "Unknown";
-    const fallbackSeasonName = item.season_number
-        ? `Season ${item.season_number}`
-        : "New season";
-    const seasonName = item.season_name || fallbackSeasonName;
+    const seasonSubtext = formatGeneratedSeasonSubtext(item);
     const badgeItem = { media_type: "tv", is_anime: item.is_anime === true };
     const badgeHtml = `<span class="${escapeHtml(getMediaBadgeClass(badgeItem))}">${escapeHtml(getMediaBadgeLabel(badgeItem))}</span>`;
     const customArt = customImgsMap.get(`tv_${String(item.media_id)}`);
@@ -711,7 +709,7 @@ function createGeneratedCard(item, index) {
     card.dataset.id = String(item.id || item.media_id);
     card.tabIndex = 0;
     card.setAttribute("role", "link");
-    card.setAttribute("aria-label", `${title}, ${seasonName}`);
+    card.setAttribute("aria-label", `${title}, ${seasonSubtext}`);
 
     card.innerHTML = `
         <div class="poster-wrapper">
@@ -721,7 +719,7 @@ function createGeneratedCard(item, index) {
         </div>
         <div class="media-info">
             <div class="title">${escapeHtml(title)}</div>
-            <div class="meta card-source-meta">${escapeHtml(seasonName)}</div>
+            <div class="meta card-source-meta">${escapeHtml(seasonSubtext)}</div>
         </div>
     `;
 

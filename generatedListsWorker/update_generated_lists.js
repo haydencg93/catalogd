@@ -7,7 +7,12 @@ if (!globalThis.WebSocket) {
     globalThis.WebSocket = require("ws");
 }
 
-const { LIST_DEFINITION, buildUserGeneratedItems, todayDateOnly } = require("./logic");
+const {
+    LIST_DEFINITION,
+    buildUserGeneratedItems,
+    getCandidateSeasons,
+    todayDateOnly,
+} = require("./logic");
 
 const PAGE_SIZE = 1000;
 const WRITE_CHUNK_SIZE = 500;
@@ -59,21 +64,14 @@ async function fetchAllRows(supabase, table, select, { orderColumn = "id", apply
     return rows;
 }
 
-async function fetchShowDetails(mediaId, tmdbToken) {
-    if (!/^[1-9]\d*$/.test(String(mediaId))) {
-        throw new Error(`Invalid TMDB TV id: ${mediaId}`);
-    }
-
+async function fetchTmdbJson(url, tmdbToken) {
     for (let attempt = 0; attempt < 2; attempt++) {
-        const response = await fetch(
-            `https://api.themoviedb.org/3/tv/${encodeURIComponent(mediaId)}?language=en-US`,
-            {
-                headers: {
-                    Authorization: `Bearer ${tmdbToken}`,
-                    Accept: "application/json",
-                },
+        const response = await fetch(url, {
+            headers: {
+                Authorization: `Bearer ${tmdbToken}`,
+                Accept: "application/json",
             },
-        );
+        });
 
         if (response.ok) {
             const data = await response.json();
@@ -90,8 +88,38 @@ async function fetchShowDetails(mediaId, tmdbToken) {
     }
 }
 
-async function buildShowCache(mediaIds, tmdbToken) {
+async function fetchShowDetails(mediaId, tmdbToken) {
+    if (!/^[1-9]\d*$/.test(String(mediaId))) {
+        throw new Error(`Invalid TMDB TV id: ${mediaId}`);
+    }
+
+    return fetchTmdbJson(
+        `https://api.themoviedb.org/3/tv/${encodeURIComponent(mediaId)}?language=en-US`,
+        tmdbToken,
+    );
+}
+
+async function fetchSeasonDetails(mediaId, seasonNumber, tmdbToken) {
+    if (!/^[1-9]\d*$/.test(String(mediaId))) {
+        throw new Error(`Invalid TMDB TV id: ${mediaId}`);
+    }
+
+    const normalizedSeasonNumber = Number(seasonNumber);
+    if (!Number.isInteger(normalizedSeasonNumber) || normalizedSeasonNumber <= 0) {
+        throw new Error(`Invalid TMDB season number: ${seasonNumber}`);
+    }
+
+    return fetchTmdbJson(
+        `https://api.themoviedb.org/3/tv/${encodeURIComponent(mediaId)}/season/${normalizedSeasonNumber}?language=en-US`,
+        tmdbToken,
+    );
+}
+
+// Season details are fetched for each candidate season so the worker knows
+// when the last episode of that season releases.
+async function buildShowCache(mediaIds, tmdbToken, today = todayDateOnly()) {
     const showResults = new Map();
+    const seasonLookupFailures = [];
     let nextIndex = 0;
 
     async function worker() {
@@ -100,7 +128,24 @@ async function buildShowCache(mediaIds, tmdbToken) {
 
             try {
                 const details = await fetchShowDetails(mediaId, tmdbToken);
-                showResults.set(mediaId, { ok: true, details });
+                const seasonDetails = new Map();
+
+                for (const season of getCandidateSeasons(details, today)) {
+                    const seasonNumber = Number(season.season_number);
+                    try {
+                        const data = await fetchSeasonDetails(mediaId, seasonNumber, tmdbToken);
+                        seasonDetails.set(seasonNumber, data);
+                    } catch (error) {
+                        console.error(
+                            `[TMDB] TV ${mediaId} season ${seasonNumber} failed: ${error.message}`,
+                        );
+                        seasonLookupFailures.push({ mediaId, seasonNumber });
+                    }
+
+                    await delay(TMDB_REQUEST_DELAY_MS);
+                }
+
+                showResults.set(mediaId, { ok: true, details, seasonDetails });
             } catch (error) {
                 console.error(`[TMDB] TV ${mediaId} failed: ${error.message}`);
                 showResults.set(mediaId, { ok: false, error: error.message });
@@ -113,7 +158,7 @@ async function buildShowCache(mediaIds, tmdbToken) {
     const workerCount = Math.min(TMDB_CONCURRENCY, mediaIds.length);
     await Promise.all(Array.from({ length: workerCount }, () => worker()));
 
-    return showResults;
+    return { showResults, seasonLookupFailures };
 }
 
 function addToNestedList(map, outerKey, innerKey, value) {
@@ -168,16 +213,17 @@ async function replaceUserItems(supabase, listId, desiredItems, existingItems) {
     for (const chunk of chunkArray(rows, WRITE_CHUNK_SIZE)) {
         const { error } = await supabase
             .from("generated_list_items")
-            .upsert(chunk, { onConflict: "list_id,media_id,media_type" });
+            .upsert(chunk, { onConflict: "list_id,media_id,media_type,season_number" });
 
         if (error) {
             throw new Error(`Failed to upsert items for list ${listId}: ${error.message}`);
         }
     }
 
-    const desiredKeys = new Set(rows.map((row) => `${row.media_id}_${row.media_type}`));
+    const itemKey = (item) => `${item.media_id}_${item.media_type}_${item.season_number}`;
+    const desiredKeys = new Set(rows.map(itemKey));
     const staleIds = (existingItems || [])
-        .filter((item) => !desiredKeys.has(`${item.media_id}_${item.media_type}`))
+        .filter((item) => !desiredKeys.has(itemKey(item)))
         .map((item) => item.id)
         .filter(Boolean);
 
@@ -282,16 +328,21 @@ async function run() {
     ).sort();
     console.log(`Refreshing TMDB details for ${uniqueMediaIds.length} show(s)...`);
 
-    const showResults = await buildShowCache(uniqueMediaIds, tmdbToken);
+    const today = todayDateOnly();
+    const { showResults, seasonLookupFailures } = await buildShowCache(
+        uniqueMediaIds,
+        tmdbToken,
+        today,
+    );
     const failedShowIds = uniqueMediaIds.filter((mediaId) => !showResults.get(mediaId)?.ok);
-    if (failedShowIds.length > 0) {
+    const failedLookupCount = failedShowIds.length + seasonLookupFailures.length;
+    if (failedLookupCount > 0) {
         console.warn(
-            `[TMDB] ${failedShowIds.length} of ${uniqueMediaIds.length} show lookup(s) failed; existing items are carried forward where possible.`,
+            `[TMDB] ${failedShowIds.length} of ${uniqueMediaIds.length} show lookup(s) and ${seasonLookupFailures.length} season lookup(s) failed; existing items are carried forward where possible.`,
         );
     }
     const generatedAt = new Date().toISOString();
     const listIdByUser = await upsertLists(supabase, userIds, generatedAt);
-    const today = todayDateOnly();
 
     let updatedUsers = 0;
     let failedUsers = 0;
@@ -330,10 +381,10 @@ async function run() {
     }
 
     console.log(
-        `Finished generated lists: ${updatedUsers} user(s) updated, ${totalItems} item(s), ${failedUsers} user failure(s), ${failedShowIds.length} TMDB lookup failure(s).`,
+        `Finished generated lists: ${updatedUsers} user(s) updated, ${totalItems} item(s), ${failedUsers} user failure(s), ${failedLookupCount} TMDB lookup failure(s).`,
     );
 
-    if (failedUsers > 0 || failedShowIds.length > 0) {
+    if (failedUsers > 0 || failedLookupCount > 0) {
         process.exitCode = 1;
     }
 }
@@ -345,4 +396,4 @@ if (require.main === module) {
     });
 }
 
-module.exports = { run, buildShowCache, fetchShowDetails };
+module.exports = { run, buildShowCache, fetchShowDetails, fetchSeasonDetails, replaceUserItems };

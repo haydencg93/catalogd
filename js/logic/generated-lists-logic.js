@@ -4,7 +4,7 @@ export const GENERATED_LIST_DEFINITIONS = Object.freeze({
         key: "new-seasons",
         name: "New Seasons to Watch",
         description:
-            "TV and anime shows you follow with a new season you have not watched yet. Updates automatically.",
+            "TV and anime shows you follow with a new season you have not watched yet, or a season releasing in the next year. Updates automatically.",
     }),
 });
 
@@ -37,6 +37,30 @@ export function getGeneratedListCount(list) {
     return getGeneratedListItems(list).length;
 }
 
+export function getLocalDateOnly(date = new Date()) {
+    const year = date.getFullYear();
+    const month = String(date.getMonth() + 1).padStart(2, "0");
+    const day = String(date.getDate()).padStart(2, "0");
+    return `${year}-${month}-${day}`;
+}
+
+function formatReleaseDate(dateOnly) {
+    const date = new Date(`${dateOnly}T00:00:00`);
+    if (Number.isNaN(date.getTime())) return dateOnly;
+    return date.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
+}
+
+// Released seasons use the season name. Upcoming seasons add the release date.
+export function formatGeneratedSeasonSubtext(item, today = getLocalDateOnly()) {
+    const fallback = item?.season_number ? `Season ${item.season_number}` : "New season";
+    const seasonName = item?.season_name || fallback;
+    const airDate = /^(\d{4}-\d{2}-\d{2})/.exec(String(item?.season_air_date || "").trim())?.[1];
+
+    if (!airDate || !today || airDate <= today) return seasonName;
+
+    return `${seasonName} - premieres ${formatReleaseDate(airDate)}`;
+}
+
 export function sortGeneratedItems(items = []) {
     const sectionOrder = (item) => (item?.is_anime === true ? 1 : 0);
 
@@ -53,7 +77,14 @@ export function sortGeneratedItems(items = []) {
         const titleDiff = String(a?.media_title || "").localeCompare(String(b?.media_title || ""));
         if (titleDiff !== 0) return titleDiff;
 
-        return String(a?.media_id || "").localeCompare(String(b?.media_id || ""));
+        const mediaDiff = String(a?.media_id || "").localeCompare(String(b?.media_id || ""));
+        if (mediaDiff !== 0) return mediaDiff;
+
+        const seasonA = Number(a?.season_number);
+        const seasonB = Number(b?.season_number);
+        const safeSeasonA = Number.isFinite(seasonA) ? seasonA : 0;
+        const safeSeasonB = Number.isFinite(seasonB) ? seasonB : 0;
+        return safeSeasonA - safeSeasonB;
     });
 }
 

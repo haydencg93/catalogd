@@ -1,17 +1,17 @@
 {
-  "name": "generatedlistsworker",
-  "version": "1.0.0",
-  "main": "update_generated_lists.js",
-  "scripts": {
-    "test": "node --test logic.test.js"
-  },
-  "keywords": [],
-  "author": "",
-  "license": "ISC",
-  "description": "Builds private read-only generated media lists for Catalogd users.",
-  "dependencies": {
-    "@supabase/supabase-js": "^2.110.2",
-    "dotenv": "^17.4.2",
-    "ws": "^8.21.0"
-  }
+    "name": "generatedlistsworker",
+    "version": "1.0.0",
+    "main": "update_generated_lists.js",
+    "scripts": {
+        "test": "node --test"
+    },
+    "keywords": [],
+    "author": "",
+    "license": "ISC",
+    "description": "Builds private read-only generated media lists for Catalogd users.",
+    "dependencies": {
+        "@supabase/supabase-js": "^2.110.2",
+        "dotenv": "^17.4.2",
+        "ws": "^8.21.0"
+    }
 }
