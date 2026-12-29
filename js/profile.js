@@ -554,7 +554,7 @@ async function initProfile() {
 
             // Render Banner
             if (profile.banner_url && profile.banner_url.trim() !== "") {
-                bannerContainer.style.backgroundImage = `linear-gradient(var(--scrim), var(--scrim)), url('${profile.banner_url}')`;
+                bannerContainer.style.backgroundImage = `linear-gradient(var(--profile-banner-tint), var(--profile-banner-tint)), url('${profile.banner_url}')`;
             } else {
                 bannerContainer.style.backgroundImage = "";
             }
