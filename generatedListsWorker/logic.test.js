@@ -4,9 +4,8 @@ const assert = require("node:assert/strict");
 const {
     formatDateOnly,
     addYearsDateOnly,
-    getLatestReleasedSeason,
+    getReleasedSeasons,
     getUpcomingSeasons,
-    getCandidateSeasons,
     getSeasonLastAirDate,
     getSeasonEpisodeCount,
     isAnimeShow,
@@ -95,7 +94,7 @@ test("addYearsDateOnly adds a calendar year and clamps leap days", () => {
     assert.equal(addYearsDateOnly("not-a-date", 1), null);
 });
 
-test("getLatestReleasedSeason ignores specials, future seasons, and empty seasons", () => {
+test("getReleasedSeasons returns every released regular season and ignores specials, future seasons, and empty seasons", () => {
     const show = makeShow({
         seasons: [
             { season_number: 0, name: "Specials", air_date: "2020-01-01", episode_count: 2 },
@@ -103,11 +102,20 @@ test("getLatestReleasedSeason ignores specials, future seasons, and empty season
             { season_number: 2, name: "Season 2", air_date: TODAY, episode_count: 8 },
             { season_number: 3, name: "Season 3", air_date: "2027-01-01", episode_count: 8 },
             { season_number: 4, name: "Season 4", air_date: "2025-01-01", episode_count: 0 },
+            {
+                season_number: 1,
+                name: "Season 1 duplicate",
+                air_date: "2020-01-01",
+                episode_count: 10,
+            },
+            { season_number: 5, name: "Season 5", air_date: "2024-01-01" },
         ],
     });
 
-    const season = getLatestReleasedSeason(show, TODAY);
-    assert.equal(season.season_number, 2);
+    assert.deepEqual(
+        getReleasedSeasons(show, TODAY).map((season) => season.season_number),
+        [1, 2, 5],
+    );
 });
 
 test("getUpcomingSeasons keeps regular seasons that release on or after today within the next year", () => {
@@ -129,42 +137,21 @@ test("getUpcomingSeasons keeps regular seasons that release on or after today wi
     );
 });
 
-test("getCandidateSeasons returns one entry per season without duplicates", () => {
+test("today's premiere without an episode count is upcoming, not released", () => {
     const show = makeShow({
-        seasons: [
-            { season_number: 0, air_date: "2027-02-01", episode_count: 2 },
-            { season_number: 1, air_date: "2020-01-01", episode_count: 10 },
-            { season_number: 2, air_date: TODAY, episode_count: 8 },
-            { season_number: 3, air_date: "2027-06-01", episode_count: 0 },
-            { season_number: 4, air_date: "2027-12-29", episode_count: 0 },
-            { season_number: 5, air_date: "2027-12-30", episode_count: 8 },
-        ],
-    });
-
-    assert.deepEqual(
-        getCandidateSeasons(show, TODAY).map((season) => season.season_number),
-        [2, 3, 4],
-    );
-
-    const unairedShow = makeShow({
-        seasons: [{ season_number: 1, air_date: "2027-03-01", episode_count: 0 }],
-    });
-    assert.deepEqual(
-        getCandidateSeasons(unairedShow, TODAY).map((season) => season.season_number),
-        [1],
-    );
-
-    const premiereDayWithoutEpisodeCount = makeShow({
         seasons: [
             { season_number: 1, air_date: "2020-01-01", episode_count: 10 },
             { season_number: 2, air_date: TODAY, episode_count: 0 },
         ],
     });
+
     assert.deepEqual(
-        getCandidateSeasons(premiereDayWithoutEpisodeCount, TODAY).map(
-            (season) => season.season_number,
-        ),
-        [1, 2],
+        getReleasedSeasons(show, TODAY).map((season) => season.season_number),
+        [1],
+    );
+    assert.deepEqual(
+        getUpcomingSeasons(show, TODAY).map((season) => season.season_number),
+        [2],
     );
 });
 
@@ -225,7 +212,7 @@ test("watched-date rules: logged season or series on/after the threshold exclude
     assert.equal(countsAsWatched(singleEpisodeLog, 2, "2025-07-20"), false);
 });
 
-test("getSeasonLastAirDate uses the last episode air date and falls back to season air date", () => {
+test("getSeasonLastAirDate uses the last aired episode date and ignores future episodes", () => {
     const season = { season_number: 2, air_date: "2025-06-01", episode_count: 3 };
     const details = {
         episodes: [
@@ -235,10 +222,10 @@ test("getSeasonLastAirDate uses the last episode air date and falls back to seas
         ],
     };
 
-    assert.equal(getSeasonLastAirDate(season, details), "2025-06-15");
-    assert.equal(getSeasonLastAirDate(season, null), "2025-06-01");
+    assert.equal(getSeasonLastAirDate(season, details, TODAY), "2025-06-15");
+    assert.equal(getSeasonLastAirDate(season, null, TODAY), "2025-06-01");
     assert.equal(
-        getSeasonLastAirDate(season, { episodes: [{ episode_number: 1, air_date: null }] }),
+        getSeasonLastAirDate(season, { episodes: [{ episode_number: 1, air_date: null }] }, TODAY),
         "2025-06-01",
     );
     assert.equal(
@@ -250,14 +237,51 @@ test("getSeasonLastAirDate uses the last episode air date and falls back to seas
                     { episode_number: 2, air_date: "2025-06-08" },
                 ],
             },
+            TODAY,
         ),
         "2025-06-08",
     );
+
+    const splitSeason = { season_number: 3, air_date: "2025-10-12", episode_count: 13 };
+    const splitDetails = {
+        episodes: [
+            { episode_number: 12, air_date: "2025-12-28" },
+            { episode_number: 13, air_date: "2027-01-09" },
+        ],
+    };
+    assert.equal(getSeasonLastAirDate(splitSeason, splitDetails, TODAY), "2025-12-28");
+    assert.equal(getSeasonLastAirDate(splitSeason, splitDetails, "2027-01-09"), "2027-01-09");
+    assert.equal(
+        getSeasonLastAirDate(
+            splitSeason,
+            { episodes: [{ episode_number: 1, air_date: "2027-02-01" }] },
+            TODAY,
+        ),
+        "2027-02-01",
+    );
 });
 
-test("getSeasonEpisodeCount uses episode_count first and falls back to the episode list", () => {
+test("getSeasonEpisodeCount counts aired episodes and falls back when dates are missing", () => {
+    const splitSeason = { season_number: 3, air_date: "2025-10-12", episode_count: 13 };
+    const splitDetails = {
+        episodes: [
+            { episode_number: 12, air_date: "2025-12-28" },
+            { episode_number: 13, air_date: "2027-01-09" },
+        ],
+    };
+
+    assert.equal(getSeasonEpisodeCount(splitSeason, splitDetails, TODAY), 1);
+    assert.equal(getSeasonEpisodeCount(splitSeason, splitDetails, "2027-01-09"), 2);
     assert.equal(
-        getSeasonEpisodeCount({ episode_count: 8 }, { episodes: [{ episode_number: 1 }] }),
+        getSeasonEpisodeCount(
+            { episode_count: 8 },
+            { episodes: [{ episode_number: 1, air_date: "2027-02-01" }] },
+            TODAY,
+        ),
+        0,
+    );
+    assert.equal(
+        getSeasonEpisodeCount({ episode_count: 8 }, { episodes: [{ episode_number: 1 }] }, TODAY),
         8,
     );
     assert.equal(
@@ -266,10 +290,11 @@ test("getSeasonEpisodeCount uses episode_count first and falls back to the episo
             {
                 episodes: [{ episode_number: 1 }, { episode_number: 2 }, { episode_number: 0 }],
             },
+            TODAY,
         ),
         2,
     );
-    assert.equal(getSeasonEpisodeCount({}, null), 0);
+    assert.equal(getSeasonEpisodeCount({}, null, TODAY), 0);
 });
 
 test("date logged is not used when watched_on is missing", () => {
@@ -293,6 +318,11 @@ test("completed episode tracker season counts, partial tracker season does not",
     assert.equal(hasCompletedSeasonViaEpisodes(allEpisodes, 2, "2025-06-01", 4), true);
     assert.equal(hasCompletedSeasonViaEpisodes(allEpisodes.slice(0, 3), 2, "2025-06-01", 4), false);
     assert.equal(hasCompletedSeasonViaEpisodes(allEpisodes, 2, "2025-06-01", 5), false);
+    assert.equal(
+        hasCompletedSeasonViaEpisodes(allEpisodes, 2, "2025-06-01", 4, [1, 2, 3, 4]),
+        true,
+    );
+    assert.equal(hasCompletedSeasonViaEpisodes(allEpisodes, 2, "2025-06-01", 4, [1, 2, 3]), false);
 });
 
 test("evaluateFollowedShow lists one entry for each unwatched season", () => {
@@ -332,11 +362,15 @@ test("a season log removes a season only on or after the last episode air date",
         },
     };
 
+    const seasonOneLog = { season_number: 1, log_level: "season", watched_on: "2024-01-01" };
     const watchedMidSeason = evaluateFollowedShow({
         fandom,
         showDetails: makeShow(),
         seasonDetailsByNumber,
-        mediaLogs: [{ season_number: 2, log_level: "season", watched_on: "2025-07-01" }],
+        mediaLogs: [
+            seasonOneLog,
+            { season_number: 2, log_level: "season", watched_on: "2025-07-01" },
+        ],
         today: TODAY,
     });
     assert.deepEqual(
@@ -348,7 +382,10 @@ test("a season log removes a season only on or after the last episode air date",
         fandom,
         showDetails: makeShow(),
         seasonDetailsByNumber,
-        mediaLogs: [{ season_number: 2, log_level: "season", watched_on: "2025-07-20" }],
+        mediaLogs: [
+            seasonOneLog,
+            { season_number: 2, log_level: "season", watched_on: "2025-07-20" },
+        ],
         today: TODAY,
     });
     assert.deepEqual(
@@ -357,7 +394,7 @@ test("a season log removes a season only on or after the last episode air date",
     );
 });
 
-test("upcoming seasons stay when an entire-series log is older than their last episode", () => {
+test("upcoming seasons stay listed even with an early season log", () => {
     const fandom = makeFandom({ rank: 3 });
     const seasonDetailsByNumber = {
         2: { episodes: [{ episode_number: 8, air_date: "2025-07-20" }] },
@@ -391,12 +428,16 @@ test("upcoming seasons stay when an entire-series log is older than their last e
         fandom,
         showDetails: makeShow(),
         seasonDetailsByNumber,
-        mediaLogs: [{ season_number: 3, log_level: "season", watched_on: "2027-02-01" }],
+        mediaLogs: [
+            { season_number: 1, log_level: "season", watched_on: "2024-01-01" },
+            { season_number: 2, log_level: "season", watched_on: "2025-08-01" },
+            { season_number: 3, log_level: "season", watched_on: "2027-02-01" },
+        ],
         today: TODAY,
     });
     assert.deepEqual(
         earlySeasonLog.entries.map((entry) => entry.season_number),
-        [2, 3],
+        [3],
     );
 });
 
@@ -422,6 +463,245 @@ test("evaluateFollowedShow reports watched or missing seasons", () => {
     });
     assert.equal(noSeason.eligible, false);
     assert.equal(noSeason.reason, "no-candidate-season");
+});
+
+test("a logged split season returns with its next episode date until new episodes air", () => {
+    const fandom = makeFandom({ media_id: "63926", rank: 2 });
+    const showDetails = {
+        id: 63926,
+        name: "One-Punch Man",
+        seasons: [
+            { season_number: 1, name: "Season 1", air_date: "2015-10-05", episode_count: 12 },
+            { season_number: 2, name: "Season 2", air_date: "2019-04-10", episode_count: 12 },
+            { season_number: 3, name: "Season 3", air_date: "2025-10-12", episode_count: 13 },
+        ],
+    };
+    const seasonDetailsByNumber = {
+        3: {
+            episodes: [
+                { episode_number: 1, air_date: "2025-10-12" },
+                { episode_number: 12, air_date: "2025-12-28" },
+                { episode_number: 13, air_date: "2027-01-09" },
+            ],
+        },
+    };
+    const mediaLogs = [
+        { season_number: 2, log_level: "item", watched_on: "2026-01-13" },
+        { season_number: 3, log_level: "item", watched_on: "2026-02-22" },
+        { log_level: "entire", watched_on: "2026-02-22" },
+    ];
+
+    const beforePart2 = evaluateFollowedShow({
+        fandom,
+        showDetails,
+        seasonDetailsByNumber,
+        mediaLogs,
+        today: "2026-12-29",
+    });
+    assert.equal(beforePart2.eligible, true);
+    assert.deepEqual(
+        beforePart2.entries.map((entry) => [
+            entry.season_number,
+            entry.season_air_date,
+            entry.is_returning,
+        ]),
+        [[3, "2027-01-09", true]],
+    );
+
+    const duringPart2 = evaluateFollowedShow({
+        fandom,
+        showDetails,
+        seasonDetailsByNumber,
+        mediaLogs,
+        today: "2027-01-10",
+    });
+    assert.equal(duringPart2.eligible, true);
+    assert.deepEqual(
+        duringPart2.entries.map((entry) => [
+            entry.season_number,
+            entry.season_air_date,
+            entry.is_returning,
+        ]),
+        [[3, "2025-10-12", false]],
+    );
+
+    const farFutureEpisode = evaluateFollowedShow({
+        fandom,
+        showDetails,
+        seasonDetailsByNumber: {
+            3: {
+                episodes: [
+                    { episode_number: 12, air_date: "2025-12-28" },
+                    { episode_number: 13, air_date: "2028-01-09" },
+                ],
+            },
+        },
+        mediaLogs,
+        today: "2026-12-29",
+    });
+    assert.equal(farFutureEpisode.eligible, false);
+    assert.equal(farFutureEpisode.reason, "watched");
+});
+
+test("episode tracker completion for a split season counts only aired episodes", () => {
+    const fandom = makeFandom({ media_id: "63926", rank: 2 });
+    const showDetails = {
+        id: 63926,
+        name: "One-Punch Man",
+        seasons: [
+            { season_number: 3, name: "Season 3", air_date: "2025-10-12", episode_count: 13 },
+        ],
+    };
+    const airedDate = (episodeNumber) =>
+        new Date(Date.UTC(2025, 9, 12 + (episodeNumber - 1) * 7)).toISOString().slice(0, 10);
+    const episodes = Array.from({ length: 12 }, (_, index) => ({
+        episode_number: index + 1,
+        air_date: airedDate(index + 1),
+    }));
+    episodes.push({ episode_number: 13, air_date: "2027-01-09" });
+    const seasonDetailsByNumber = { 3: { episodes } };
+
+    const completeLogs = episodes.slice(0, 12).map((episode) => ({
+        season_number: 3,
+        episode_number: episode.episode_number,
+        watched_at: "2026-02-01T12:00:00Z",
+    }));
+    const complete = evaluateFollowedShow({
+        fandom,
+        showDetails,
+        seasonDetailsByNumber,
+        episodeLogs: completeLogs,
+        today: "2026-12-29",
+    });
+    assert.equal(complete.eligible, true);
+    assert.deepEqual(
+        complete.entries.map((entry) => [
+            entry.season_number,
+            entry.season_air_date,
+            entry.is_returning,
+        ]),
+        [[3, "2027-01-09", true]],
+    );
+
+    const partial = evaluateFollowedShow({
+        fandom,
+        showDetails,
+        seasonDetailsByNumber,
+        episodeLogs: completeLogs.slice(0, 11),
+        today: "2026-12-29",
+    });
+    assert.equal(partial.eligible, true);
+    assert.deepEqual(
+        partial.entries.map((entry) => [
+            entry.season_number,
+            entry.season_air_date,
+            entry.is_returning,
+        ]),
+        [[3, "2025-10-12", false]],
+    );
+
+    const checkedFutureEpisode = evaluateFollowedShow({
+        fandom,
+        showDetails,
+        seasonDetailsByNumber,
+        episodeLogs: [
+            ...completeLogs.slice(0, 11),
+            { season_number: 3, episode_number: 13, watched_at: "2026-02-01T12:00:00Z" },
+        ],
+        today: "2026-12-29",
+    });
+    assert.deepEqual(
+        checkedFutureEpisode.entries.map((entry) => [
+            entry.season_number,
+            entry.season_air_date,
+            entry.is_returning,
+        ]),
+        [[3, "2025-10-12", false]],
+    );
+});
+
+test("every unwatched released season after the latest watched season is listed", () => {
+    const fandom = makeFandom({ media_id: "124364", rank: 5 });
+    const showDetails = {
+        id: 124364,
+        name: "FROM",
+        seasons: [
+            { season_number: 1, name: "Season 1", air_date: "2022-02-20", episode_count: 10 },
+            { season_number: 2, name: "Season 2", air_date: "2023-04-23", episode_count: 10 },
+            { season_number: 3, name: "Season 3", air_date: "2024-09-22", episode_count: 10 },
+            { season_number: 4, name: "Season 4", air_date: "2026-04-19", episode_count: 10 },
+            { season_number: 5, name: "Season 5", air_date: null, episode_count: 0 },
+        ],
+    };
+    const mediaLogs = [
+        { season_number: 1, log_level: "season", watched_on: "2026-12-25" },
+        { season_number: 2, log_level: "season", watched_on: "2026-12-27" },
+    ];
+
+    const result = evaluateFollowedShow({ fandom, showDetails, mediaLogs, today: TODAY });
+
+    assert.equal(result.eligible, true);
+    assert.deepEqual(
+        result.entries.map((entry) => [entry.season_number, entry.season_name]),
+        [
+            [3, "Season 3"],
+            [4, "Season 4"],
+        ],
+    );
+});
+
+test("earlier unwatched seasons before the latest watched season are not listed", () => {
+    const fandom = makeFandom({ media_id: "119051", rank: 8 });
+    const showDetails = {
+        id: 119051,
+        name: "Wednesday",
+        seasons: [
+            { season_number: 1, name: "Season 1", air_date: "2022-11-23", episode_count: 8 },
+            { season_number: 2, name: "Season 2", air_date: "2025-08-06", episode_count: 8 },
+        ],
+    };
+
+    const result = evaluateFollowedShow({
+        fandom,
+        showDetails,
+        mediaLogs: [{ season_number: 2, log_level: "item", watched_on: "2026-01-17" }],
+        today: TODAY,
+    });
+
+    assert.equal(result.eligible, false);
+    assert.equal(result.reason, "watched");
+});
+
+test("an unaired show and a premiere without an episode count stay listed", () => {
+    const unaired = evaluateFollowedShow({
+        fandom: makeFandom({ media_id: "200" }),
+        showDetails: makeShow({
+            id: 200,
+            name: "New Show",
+            seasons: [{ season_number: 1, air_date: "2027-03-01", episode_count: 0 }],
+        }),
+        today: TODAY,
+    });
+    assert.deepEqual(
+        unaired.entries.map((entry) => entry.season_number),
+        [1],
+    );
+
+    const premiereDay = evaluateFollowedShow({
+        fandom: makeFandom(),
+        showDetails: makeShow({
+            seasons: [
+                { season_number: 1, name: "Season 1", air_date: "2020-01-01", episode_count: 10 },
+                { season_number: 2, name: "Season 2", air_date: TODAY, episode_count: 0 },
+            ],
+        }),
+        mediaLogs: [{ season_number: 1, log_level: "season", watched_on: "2024-01-01" }],
+        today: TODAY,
+    });
+    assert.deepEqual(
+        premiereDay.entries.map((entry) => entry.season_number),
+        [2],
+    );
 });
 
 test("buildUserGeneratedItems keeps positions within TV and Anime TV sections", () => {
@@ -472,10 +752,18 @@ test("buildUserGeneratedItems keeps positions within TV and Anime TV sections", 
         makeFandom({ media_id: "4", rank: 2, is_anime: true }),
         makeFandom({ media_id: "3", rank: 1, is_anime: true }),
     ];
+    const seasonOneWatched = [{ season_number: 1, log_level: "season", watched_on: "2024-01-01" }];
+    const logsByMediaId = new Map([
+        ["1", seasonOneWatched],
+        ["2", seasonOneWatched],
+        ["3", seasonOneWatched],
+        ["4", seasonOneWatched],
+    ]);
 
     const result = buildUserGeneratedItems({
         followedShows: follows,
         showResults: new Map(Object.entries(shows)),
+        logsByMediaId,
         today: TODAY,
     });
 
@@ -512,9 +800,11 @@ test("buildUserGeneratedItems lists one card per season and keeps a show's seaso
     assert.deepEqual(
         result.items.map((item) => [item.media_id, item.season_number, item.rank]),
         [
-            ["1", 2, 1],
-            ["1", 3, 2],
-            ["2", 2, 3],
+            ["1", 1, 1],
+            ["1", 2, 2],
+            ["1", 3, 3],
+            ["2", 1, 4],
+            ["2", 2, 5],
         ],
     );
 });
@@ -527,20 +817,36 @@ test("buildUserGeneratedItems uses TMDB season details for the watched threshold
             [2, { episodes: [{ episode_number: 8, air_date: "2025-07-20" }] }],
         ]),
     };
+    const seasonOneLog = { season_number: 1, log_level: "season", watched_on: "2024-01-01" };
 
-    const result = buildUserGeneratedItems({
+    const midSeason = buildUserGeneratedItems({
         followedShows: [makeFandom({ media_id: "100" })],
         showResults: new Map([["100", show]]),
         logsByMediaId: new Map([
-            ["100", [{ season_number: 2, log_level: "season", watched_on: "2025-07-01" }]],
+            [
+                "100",
+                [seasonOneLog, { season_number: 2, log_level: "season", watched_on: "2025-07-01" }],
+            ],
         ]),
         today: TODAY,
     });
-
     assert.deepEqual(
-        result.items.map((item) => item.season_number),
+        midSeason.items.map((item) => item.season_number),
         [2],
     );
+
+    const onFinale = buildUserGeneratedItems({
+        followedShows: [makeFandom({ media_id: "100" })],
+        showResults: new Map([["100", show]]),
+        logsByMediaId: new Map([
+            [
+                "100",
+                [seasonOneLog, { season_number: 2, log_level: "season", watched_on: "2025-07-20" }],
+            ],
+        ]),
+        today: TODAY,
+    });
+    assert.deepEqual(onFinale.items, []);
 });
 
 test("a failed TMDB lookup keeps every existing season for a show and drops them after unfollow", () => {

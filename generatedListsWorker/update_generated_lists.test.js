@@ -49,7 +49,12 @@ test("replaceUserItems upserts per season and deletes only stale seasons", async
     const { client, calls } = createStubSupabase();
     const desiredItems = [
         makeDesiredItem({ season_number: 2, rank: 1 }),
-        makeDesiredItem({ season_number: 3, season_name: "Season 3", rank: 2 }),
+        makeDesiredItem({
+            season_number: 3,
+            season_name: "Season 3",
+            rank: 2,
+            is_returning: true,
+        }),
     ];
     const existingItems = [
         { id: "item-2", media_id: "100", media_type: "tv", season_number: 2 },
@@ -67,6 +72,10 @@ test("replaceUserItems upserts per season and deletes only stale seasons", async
             ["list-1", "100", 2],
             ["list-1", "100", 3],
         ],
+    );
+    assert.deepEqual(
+        calls.upserts[0].rows.map((row) => row.is_returning),
+        [false, true],
     );
     assert.deepEqual(calls.deletes, [{ column: "id", ids: ["item-1", "item-9"] }]);
 });

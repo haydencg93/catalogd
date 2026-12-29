@@ -2,7 +2,7 @@ const LIST_DEFINITION = Object.freeze({
     key: "new-seasons",
     name: "New Seasons to Watch",
     description:
-        "TV and anime shows you follow with a new season you have not watched yet, or a season releasing in the next year. Updates automatically.",
+        "TV and anime shows you follow with seasons you have not watched yet, or new episodes releasing in the next year. Updates automatically.",
 });
 
 const ANIME_GENRE_ID = 16;
@@ -81,27 +81,31 @@ function isAnimeShow(showDetails) {
     );
 }
 
-// The latest regular season whose first episode has already released.
-function getLatestReleasedSeason(showDetails, today) {
+// Every regular season whose first episode has already released and that has episodes.
+function getReleasedSeasons(showDetails, today) {
+    const normalizedToday = formatDateOnly(today);
+    if (!normalizedToday) return [];
+
     const seasons = Array.isArray(showDetails?.seasons) ? showDetails.seasons : [];
-    const releasedSeasons = seasons.filter((season) => {
+    const seenSeasonNumbers = new Set();
+    const releasedSeasons = [];
+
+    for (const season of seasons) {
         const seasonNumber = getSeasonNumber(season);
         const airDate = formatDateOnly(season?.air_date);
         const episodeCount = Number(season?.episode_count);
 
-        if (!seasonNumber) return false;
-        if (!airDate || !today || airDate > today) return false;
+        if (!seasonNumber || seenSeasonNumbers.has(seasonNumber)) continue;
+        if (!airDate || airDate > normalizedToday) continue;
         if (season.episode_count !== undefined && season.episode_count !== null) {
-            return Number.isFinite(episodeCount) && episodeCount > 0;
+            if (!Number.isFinite(episodeCount) || episodeCount <= 0) continue;
         }
-        return true;
-    });
 
-    if (releasedSeasons.length === 0) return null;
+        seenSeasonNumbers.add(seasonNumber);
+        releasedSeasons.push(season);
+    }
 
-    return releasedSeasons.reduce((latest, season) =>
-        getSeasonNumber(season) > getSeasonNumber(latest) ? season : latest,
-    );
+    return releasedSeasons.sort((a, b) => getSeasonNumber(a) - getSeasonNumber(b));
 }
 
 // Regular seasons whose first episode releases on or after today and within the next year.
@@ -128,60 +132,105 @@ function getUpcomingSeasons(showDetails, today) {
     return upcomingSeasons.sort((a, b) => getSeasonNumber(a) - getSeasonNumber(b));
 }
 
-// Candidate seasons for a show, one per season number: the latest released
-// season plus every regular season that starts within the next year.
-function getCandidateSeasons(showDetails, today) {
-    const candidates = [];
-    const seenSeasonNumbers = new Set();
-
-    const latestReleased = getLatestReleasedSeason(showDetails, today);
-    if (latestReleased) {
-        const seasonNumber = getSeasonNumber(latestReleased);
-        if (seasonNumber) {
-            seenSeasonNumbers.add(seasonNumber);
-            candidates.push(latestReleased);
-        }
-    }
-
-    for (const season of getUpcomingSeasons(showDetails, today)) {
-        const seasonNumber = getSeasonNumber(season);
-        if (!seasonNumber || seenSeasonNumbers.has(seasonNumber)) continue;
-        seenSeasonNumbers.add(seasonNumber);
-        candidates.push(season);
-    }
-
-    return candidates.sort((a, b) => getSeasonNumber(a) - getSeasonNumber(b));
-}
-
 function getSeasonEpisodes(seasonDetails) {
     return Array.isArray(seasonDetails?.episodes) ? seasonDetails.episodes : [];
 }
 
-// Release date of the last episode in a season. Falls back to the season air date.
-function getSeasonLastAirDate(season, seasonDetails) {
-    const seasonAirDate = formatDateOnly(season?.air_date);
-    let lastAirDate = null;
+function getNumberedSeasonEpisodes(seasonDetails) {
+    return getSeasonEpisodes(seasonDetails).filter((episode) => {
+        const episodeNumber = Number(episode?.episode_number);
+        return Number.isFinite(episodeNumber) && episodeNumber > 0;
+    });
+}
 
-    for (const episode of getSeasonEpisodes(seasonDetails)) {
+// Numbered episodes with an air date, one per episode number, sorted by air date.
+// Episodes before the season air date are ignored.
+function getDatedSeasonEpisodes(season, seasonDetails) {
+    const seasonAirDate = formatDateOnly(season?.air_date);
+    const seenEpisodeNumbers = new Set();
+    const datedEpisodes = [];
+
+    for (const episode of getNumberedSeasonEpisodes(seasonDetails)) {
         const airDate = formatDateOnly(episode?.air_date);
         if (!airDate) continue;
         if (seasonAirDate && airDate < seasonAirDate) continue;
-        if (!lastAirDate || airDate > lastAirDate) lastAirDate = airDate;
+
+        const episodeNumber = Number(episode.episode_number);
+        if (seenEpisodeNumbers.has(episodeNumber)) continue;
+        seenEpisodeNumbers.add(episodeNumber);
+        datedEpisodes.push({ episodeNumber, airDate });
     }
 
-    return lastAirDate || seasonAirDate;
+    return datedEpisodes.sort((a, b) => a.airDate.localeCompare(b.airDate));
 }
 
-function getSeasonEpisodeCount(season, seasonDetails) {
+function getAiredSeasonEpisodes(season, seasonDetails, today) {
+    const normalizedToday = formatDateOnly(today);
+    return getDatedSeasonEpisodes(season, seasonDetails).filter(
+        (episode) => !normalizedToday || episode.airDate <= normalizedToday,
+    );
+}
+
+// Release date of the last episode that has aired on or before `today`.
+// Episodes that have not aired yet are ignored, so a season with a mid-season
+// break counts the part that has already aired. Falls back to the season air date
+// when TMDB does not list episode air dates. When TMDB only lists future episode
+// air dates, the latest listed date is returned so the season stays unwatched.
+function getSeasonLastAirDate(season, seasonDetails, today = todayDateOnly()) {
+    const seasonAirDate = formatDateOnly(season?.air_date);
+    const datedEpisodes = getDatedSeasonEpisodes(season, seasonDetails);
+    const airedEpisodes = getAiredSeasonEpisodes(season, seasonDetails, today);
+    const episodesToUse = airedEpisodes.length > 0 ? airedEpisodes : datedEpisodes;
+    const lastEpisode = episodesToUse[episodesToUse.length - 1];
+
+    return lastEpisode?.airDate || seasonAirDate;
+}
+
+// Number of episodes that have aired on or before `today`. Uses the episode air
+// dates from TMDB season details when they exist, so future episodes in a split
+// season do not block season completion. Falls back to the season episode count,
+// then to the number of listed episodes, when no air dates are available.
+function getSeasonEpisodeCount(season, seasonDetails, today = todayDateOnly()) {
+    const datedEpisodes = getDatedSeasonEpisodes(season, seasonDetails);
+    if (datedEpisodes.length > 0) {
+        return getAiredSeasonEpisodes(season, seasonDetails, today).length;
+    }
+
     const seasonEpisodeCount = Number(season?.episode_count);
     if (Number.isFinite(seasonEpisodeCount) && seasonEpisodeCount > 0) {
         return seasonEpisodeCount;
     }
 
-    return getSeasonEpisodes(seasonDetails).filter((episode) => {
-        const episodeNumber = Number(episode?.episode_number);
-        return Number.isFinite(episodeNumber) && episodeNumber > 0;
-    }).length;
+    return getNumberedSeasonEpisodes(seasonDetails).length;
+}
+
+// Episode numbers of a season that have aired on or before `today`.
+// Returns null when TMDB does not list episode air dates, so callers fall back
+// to the episode count.
+function getAiredEpisodeNumbers(season, seasonDetails, today = todayDateOnly()) {
+    const datedEpisodes = getDatedSeasonEpisodes(season, seasonDetails);
+    if (datedEpisodes.length === 0) return null;
+
+    return new Set(
+        getAiredSeasonEpisodes(season, seasonDetails, today).map(
+            (episode) => episode.episodeNumber,
+        ),
+    );
+}
+
+// First episode of a season that airs after `today` and within `windowEnd`.
+function getNextEpisodeAirDate(season, seasonDetails, today, windowEnd) {
+    const normalizedToday = formatDateOnly(today);
+    const normalizedWindowEnd = formatDateOnly(windowEnd);
+    if (!normalizedToday) return null;
+
+    for (const episode of getDatedSeasonEpisodes(season, seasonDetails)) {
+        if (episode.airDate <= normalizedToday) continue;
+        if (normalizedWindowEnd && episode.airDate > normalizedWindowEnd) return null;
+        return episode.airDate;
+    }
+
+    return null;
 }
 
 // A log without a season or episode is the app's "Entire Series" log.
@@ -198,7 +247,7 @@ function isSeasonLogFor(log, seasonNumber) {
 }
 
 // A season counts as watched only when the log date is on or after `watchedThresholdDate`.
-// For season and entire-series logs the threshold is the last episode's air date.
+// For season and entire-series logs the threshold is the last aired episode's air date.
 function countsAsWatched(log, targetSeasonNumber, watchedThresholdDate) {
     const watchedOn = formatDateOnly(log?.watched_on);
     if (!watchedOn || !watchedThresholdDate) return false;
@@ -212,11 +261,19 @@ function hasCompletedSeasonViaEpisodes(
     targetSeasonNumber,
     seasonAirDate,
     episodeCount,
+    airedEpisodeNumbers = null,
 ) {
     const totalEpisodes = Number(episodeCount);
     if (!Array.isArray(episodeLogs) || episodeLogs.length === 0) return false;
     if (!Number.isInteger(totalEpisodes) || totalEpisodes <= 0) return false;
     if (!seasonAirDate) return false;
+
+    let airedNumbers = null;
+    if (airedEpisodeNumbers instanceof Set) {
+        airedNumbers = airedEpisodeNumbers;
+    } else if (Array.isArray(airedEpisodeNumbers)) {
+        airedNumbers = new Set(airedEpisodeNumbers.map(Number));
+    }
 
     const watchedEpisodes = new Set();
 
@@ -227,15 +284,24 @@ function hasCompletedSeasonViaEpisodes(
         if (!watchedOn || watchedOn < seasonAirDate) continue;
 
         const episodeNumber = Number(log.episode_number);
-        if (Number.isFinite(episodeNumber) && episodeNumber > 0) {
-            watchedEpisodes.add(episodeNumber);
-        }
+        if (!Number.isFinite(episodeNumber) || episodeNumber <= 0) continue;
+        if (airedNumbers && !airedNumbers.has(episodeNumber)) continue;
+
+        watchedEpisodes.add(episodeNumber);
     }
 
     return watchedEpisodes.size >= totalEpisodes;
 }
 
-function buildSeasonEntry({ fandom, showDetails, season, isAnime, mediaId }) {
+function buildSeasonEntry({
+    fandom,
+    showDetails,
+    season,
+    isAnime,
+    mediaId,
+    isReturning = false,
+    seasonAirDate,
+}) {
     const seasonNumber = getSeasonNumber(season);
     const posterPath = season.poster_path || showDetails?.poster_path || null;
     const imageUrl = posterPath
@@ -250,13 +316,17 @@ function buildSeasonEntry({ fandom, showDetails, season, isAnime, mediaId }) {
         image_url: imageUrl,
         season_number: seasonNumber,
         season_name: season.name || `Season ${seasonNumber}`,
-        season_air_date: formatDateOnly(season.air_date),
+        season_air_date: formatDateOnly(seasonAirDate ?? season.air_date),
+        is_returning: Boolean(isReturning),
         profile_rank: normalizeProfileRank(fandom.rank),
         _sort_created_at: fandom.created_at || null,
     };
 }
 
-// Returns one entry for each candidate season the user has not watched yet.
+// Returns one entry for each released season the user has not watched yet after
+// the latest released season they have watched, plus every regular season that
+// starts within the next year. A watched season with future episodes within the
+// next year stays listed as a returning season with the next episode air date.
 // `seasonDetailsByNumber` holds TMDB season details keyed by season number.
 function evaluateFollowedShow({
     fandom,
@@ -264,26 +334,34 @@ function evaluateFollowedShow({
     seasonDetailsByNumber = [],
     mediaLogs = [],
     episodeLogs = [],
-    today,
+    today = todayDateOnly(),
 }) {
-    const candidateSeasons = getCandidateSeasons(showDetails, today);
-    if (candidateSeasons.length === 0) {
+    const normalizedToday = formatDateOnly(today) || todayDateOnly();
+    const windowEnd = addYearsDateOnly(normalizedToday, UPCOMING_WINDOW_YEARS);
+    const releasedSeasons = getReleasedSeasons(showDetails, normalizedToday);
+    const upcomingSeasons = getUpcomingSeasons(showDetails, normalizedToday);
+
+    if (releasedSeasons.length === 0 && upcomingSeasons.length === 0) {
         return { eligible: false, entries: [], reason: "no-candidate-season" };
     }
 
-    const showLogs = (mediaLogs || []).filter(
-        (log) => !log?.media_id || String(log.media_id) === String(fandom.media_id),
-    );
     const mediaId = String(fandom.media_id);
+    const showLogs = (mediaLogs || []).filter(
+        (log) => !log?.media_id || String(log.media_id) === mediaId,
+    );
     const isAnime =
         typeof fandom.is_anime === "boolean" ? fandom.is_anime : isAnimeShow(showDetails);
-    const entries = [];
 
-    for (const season of candidateSeasons) {
+    const releasedSeasonNumbers = new Set();
+    const unwatchedReleasedSeasons = [];
+    const returningEntries = [];
+    let lastWatchedSeasonNumber = 0;
+
+    for (const season of releasedSeasons) {
         const seasonNumber = getSeasonNumber(season);
         const seasonAirDate = formatDateOnly(season.air_date);
         const seasonDetails = getLookupValue(seasonDetailsByNumber, seasonNumber) || null;
-        const watchedThreshold = getSeasonLastAirDate(season, seasonDetails);
+        const watchedThreshold = getSeasonLastAirDate(season, seasonDetails, normalizedToday);
 
         const seasonWatched = showLogs.some((log) =>
             countsAsWatched(log, seasonNumber, watchedThreshold),
@@ -292,13 +370,52 @@ function evaluateFollowedShow({
             episodeLogs,
             seasonNumber,
             seasonAirDate,
-            getSeasonEpisodeCount(season, seasonDetails),
+            getSeasonEpisodeCount(season, seasonDetails, normalizedToday),
+            getAiredEpisodeNumbers(season, seasonDetails, normalizedToday),
         );
 
-        if (seasonWatched || episodesWatched) continue;
+        releasedSeasonNumbers.add(seasonNumber);
+        if (seasonWatched || episodesWatched) {
+            lastWatchedSeasonNumber = Math.max(lastWatchedSeasonNumber, seasonNumber);
+            const nextEpisodeAirDate = getNextEpisodeAirDate(
+                season,
+                seasonDetails,
+                normalizedToday,
+                windowEnd,
+            );
+            if (nextEpisodeAirDate) {
+                returningEntries.push(
+                    buildSeasonEntry({
+                        fandom,
+                        showDetails,
+                        season,
+                        isAnime,
+                        mediaId,
+                        isReturning: true,
+                        seasonAirDate: nextEpisodeAirDate,
+                    }),
+                );
+            }
+        } else {
+            unwatchedReleasedSeasons.push(season);
+        }
+    }
 
+    const entries = [...returningEntries];
+
+    for (const season of unwatchedReleasedSeasons) {
+        const seasonNumber = getSeasonNumber(season);
+        if (seasonNumber <= lastWatchedSeasonNumber) continue;
         entries.push(buildSeasonEntry({ fandom, showDetails, season, isAnime, mediaId }));
     }
+
+    for (const season of upcomingSeasons) {
+        const seasonNumber = getSeasonNumber(season);
+        if (releasedSeasonNumbers.has(seasonNumber)) continue;
+        entries.push(buildSeasonEntry({ fandom, showDetails, season, isAnime, mediaId }));
+    }
+
+    entries.sort((a, b) => a.season_number - b.season_number);
 
     if (entries.length === 0) {
         return { eligible: false, entries: [], reason: "watched" };
@@ -342,6 +459,7 @@ function carryForwardEntry(previousItem, fandom) {
         season_name:
             previousItem.season_name || `Season ${Number(previousItem.season_number) || 1}`,
         season_air_date: formatDateOnly(previousItem.season_air_date),
+        is_returning: Boolean(previousItem.is_returning),
         profile_rank: normalizeProfileRank(fandom?.rank ?? previousItem.profile_rank),
         _sort_created_at: fandom?.created_at || null,
     };
@@ -388,6 +506,7 @@ function rankEntries(entries) {
                 season_number: entry.season_number,
                 season_name: entry.season_name,
                 season_air_date: entry.season_air_date,
+                is_returning: Boolean(entry.is_returning),
                 profile_rank: entry.profile_rank,
                 rank: index + 1,
             });
@@ -399,7 +518,7 @@ function rankEntries(entries) {
 
 /**
  * Builds one user's read-only generated list items.
- * A show can have one item per candidate season.
+ * A show can have one item per unwatched season.
  * A failed TMDB lookup keeps the previous rows for that followed show, so a
  * temporary upstream outage does not drop items from the list.
  */
@@ -456,9 +575,8 @@ module.exports = {
     formatDateOnly,
     todayDateOnly,
     addYearsDateOnly,
-    getLatestReleasedSeason,
+    getReleasedSeasons,
     getUpcomingSeasons,
-    getCandidateSeasons,
     getSeasonLastAirDate,
     getSeasonEpisodeCount,
     isAnimeShow,

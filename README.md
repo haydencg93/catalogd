@@ -30,7 +30,7 @@ Catalogd features a modular design where different media types unlock different 
 - **Tier Lists:** When creating a new list, toggle "Tiered List." This allows you to rank media into S, A, B, C, D, F, and NS (Not Sorted) categories with customizable hex colors for each tier row.
 - **Custom Cards:** Can't find a niche YouTube video or an indie zine in the search engine? Click "+ Custom Card" inside any of your lists to upload your own image, title, and media type.
 - **Collaborative Lists:** As a list owner, click "Collaborators" and type a friend's username to grant them edit access. They will be able to add, remove, and reorder items on your list.
-- **Generated for You:** Your own Lists page has a private **Generated for You** tab after **Tier Lists**. Its first list, **New Seasons to Watch**, shows followed TV and anime seasons you have not watched yet: the latest released season and any season that starts within the next year. A show can appear once per season. A nightly worker builds these read-only lists from your profile follow ranks.
+- **Generated for You:** Your own Lists page has a private **Generated for You** tab after **Tier Lists**. Its first list, **New Seasons to Watch**, shows followed TV and anime seasons you have not watched yet: every released season after the latest season you have watched, any season that starts within the next year, and new episodes of a watched season that release within the next year. A show can appear once per season. A nightly worker builds these read-only lists from your profile follow ranks.
 
 #### Discovery & Fandoms
 
@@ -287,15 +287,15 @@ await qdrant.upsert("movies", {
 
 1. Reads all `profiles`, followed TV/anime rows from `user_fandoms` (`media_type = 'tv'`), TV `media_logs`, `episode_logs`, and existing generated list rows.
 
-2. Fetches each followed show from TMDB and picks candidate seasons: the latest regular season whose first episode has released, plus every regular season whose first episode airs on or after today and within the next year. Specials are ignored. Each candidate season gets its own card.
+2. Fetches each followed show from TMDB and finds its regular seasons. Specials are ignored. The list keeps every released season the user has not watched yet after the latest released season they have watched, every regular season whose first episode airs on or after today and within the next year, and every watched season with future episodes airing within the next year. Each kept season gets its own card.
 
-3. Fetches TMDB season details for each candidate season to find the last episode's air date. A season is kept when the user has not logged that season or the entire series with a `watched_on` date on or after that last episode's air date. When TMDB does not list episode air dates, the season's own air date is used. A fully checked season in `episode_logs` also counts as watched.
+3. Fetches TMDB season details for each released regular season to find the last aired episode's air date and the number of aired episodes. A season counts as watched when the user has logged that season or the entire series with a `watched_on` date on or after that last aired episode's air date. Episodes that have not aired yet are ignored, so a season with a mid-season break counts as watched once its aired part is logged, and it returns to the list when later episodes air. When TMDB does not list episode air dates, the season's own air date is used. A season in `episode_logs` also counts as watched when every aired episode is checked off. Upcoming seasons stay listed until they start airing. A watched season with future episodes airing within the next year stays listed as a returning season with the next episode's air date; the worker marks it with `is_returning = true`.
 
 4. Ranks the remaining season cards inside **TV** and **Anime (TV)** sections with `user_fandoms.rank`, then upserts `generated_lists` and `generated_list_items` with the service role key. Each item is stored per user, show, and season.
 
 5. Keeps the previous rows for a show when TMDB fails, so a temporary outage does not remove items.
 
-Apply `supabase/migrations/20261229000000_create_generated_lists.sql` before the first worker run, and `supabase/migrations/20261229010000_generated_list_items_per_season.sql` before the first run that stores one row per season. The workflow is `.github/workflows/update-generated-lists.yml` and runs nightly at `00:11 UTC`.
+Apply `supabase/migrations/20261229000000_create_generated_lists.sql` before the first worker run, `supabase/migrations/20261229010000_generated_list_items_per_season.sql` before the first run that stores one row per season, and `supabase/migrations/20261229020000_generated_list_items_returning.sql` before the first run that stores returning seasons. The workflow is `.github/workflows/update-generated-lists.yml` and runs nightly at `00:11 UTC`.
 
 ## 2. External API Reference
 

@@ -10,7 +10,7 @@ if (!globalThis.WebSocket) {
 const {
     LIST_DEFINITION,
     buildUserGeneratedItems,
-    getCandidateSeasons,
+    getReleasedSeasons,
     todayDateOnly,
 } = require("./logic");
 
@@ -115,8 +115,8 @@ async function fetchSeasonDetails(mediaId, seasonNumber, tmdbToken) {
     );
 }
 
-// Season details are fetched for each candidate season so the worker knows
-// when the last episode of that season releases.
+// Season details are fetched for each released season so the worker knows
+// when the last episode of that season aired and how many episodes have aired.
 async function buildShowCache(mediaIds, tmdbToken, today = todayDateOnly()) {
     const showResults = new Map();
     const seasonLookupFailures = [];
@@ -130,7 +130,7 @@ async function buildShowCache(mediaIds, tmdbToken, today = todayDateOnly()) {
                 const details = await fetchShowDetails(mediaId, tmdbToken);
                 const seasonDetails = new Map();
 
-                for (const season of getCandidateSeasons(details, today)) {
+                for (const season of getReleasedSeasons(details, today)) {
                     const seasonNumber = Number(season.season_number);
                     try {
                         const data = await fetchSeasonDetails(mediaId, seasonNumber, tmdbToken);
@@ -206,6 +206,7 @@ async function replaceUserItems(supabase, listId, desiredItems, existingItems) {
         season_number: item.season_number,
         season_name: item.season_name,
         season_air_date: item.season_air_date,
+        is_returning: Boolean(item.is_returning),
         profile_rank: item.profile_rank,
         rank: item.rank,
     }));
@@ -276,7 +277,7 @@ async function run() {
         fetchAllRows(
             supabase,
             "generated_list_items",
-            "id, list_id, media_id, media_type, is_anime, media_title, image_url, season_number, season_name, season_air_date, profile_rank, rank",
+            "id, list_id, media_id, media_type, is_anime, media_title, image_url, season_number, season_name, season_air_date, is_returning, profile_rank, rank",
         ),
     ]);
 

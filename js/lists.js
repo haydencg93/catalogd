@@ -250,7 +250,7 @@ async function fetchGeneratedLists(userId) {
         const { data, error } = await supabaseClient
             .from("generated_lists")
             .select(
-                "id, user_id, list_key, name, description, generated_at, generated_list_items(media_id, media_type, is_anime, media_title, image_url, season_number, season_name, season_air_date, profile_rank, rank, added_at)",
+                "id, user_id, list_key, name, description, generated_at, generated_list_items(media_id, media_type, is_anime, media_title, image_url, season_number, season_name, season_air_date, is_returning, profile_rank, rank, added_at)",
             )
             .eq("user_id", userId)
             .order("generated_at", { ascending: false });

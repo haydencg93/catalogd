@@ -4,7 +4,7 @@ export const GENERATED_LIST_DEFINITIONS = Object.freeze({
         key: "new-seasons",
         name: "New Seasons to Watch",
         description:
-            "TV and anime shows you follow with a new season you have not watched yet, or a season releasing in the next year. Updates automatically.",
+            "TV and anime shows you follow with seasons you have not watched yet, or new episodes releasing in the next year. Updates automatically.",
     }),
 });
 
@@ -50,7 +50,8 @@ function formatReleaseDate(dateOnly) {
     return date.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
 }
 
-// Released seasons use the season name. Upcoming seasons add the release date.
+// Released seasons use the season name. Upcoming seasons add the release date,
+// and returning seasons say "returns" instead of "premieres".
 export function formatGeneratedSeasonSubtext(item, today = getLocalDateOnly()) {
     const fallback = item?.season_number ? `Season ${item.season_number}` : "New season";
     const seasonName = item?.season_name || fallback;
@@ -58,7 +59,8 @@ export function formatGeneratedSeasonSubtext(item, today = getLocalDateOnly()) {
 
     if (!airDate || !today || airDate <= today) return seasonName;
 
-    return `${seasonName} - premieres ${formatReleaseDate(airDate)}`;
+    const releaseLabel = item?.is_returning === true ? "returns" : "premieres";
+    return `${seasonName} - ${releaseLabel} ${formatReleaseDate(airDate)}`;
 }
 
 export function sortGeneratedItems(items = []) {
