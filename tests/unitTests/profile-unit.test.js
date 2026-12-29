@@ -32,9 +32,9 @@ describe('Revisit Candidate Math', () => {
     it('filters out low ratings and recent watches', () => {
         const nowMs = new Date('2024-01-01T00:00:00Z').getTime();
         const logs = [
-            { media_id: '1', media_type: 'movie', rating: 3, watched_on: '2020-01-01' }, // High enough age, low rating
-            { media_id: '2', media_type: 'movie', rating: 5, watched_on: '2023-12-01' }, // High rating, too recent (1 mo)
-            { media_id: '3', media_type: 'movie', rating: 5, watched_on: '2021-01-01' }  // High rating, > 1 year ago
+            { media_id: '1', media_type: 'movie', is_anime: false, rating: 3, watched_on: '2020-01-01' }, // High enough age, low rating
+            { media_id: '2', media_type: 'movie', is_anime: false, rating: 5, watched_on: '2023-12-01' }, // High rating, too recent (1 mo)
+            { media_id: '3', media_type: 'movie', is_anime: false, rating: 5, watched_on: '2021-01-01' }  // High rating, > 1 year ago
         ];
 
         const candidates = calculateRevisitCandidates(logs, nowMs);

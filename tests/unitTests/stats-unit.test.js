@@ -33,8 +33,8 @@ describe('Ongoing Period Evaluation', () => {
 
 describe('Data Filtering', () => {
     const mockLogs = [
-        { media_type: 'movie', watched_on: '2023-05-15' }, // Spring 2023
-        { media_type: 'tv', watched_on: '2023-12-15' }     // Winter 2023-2024
+        { media_type: 'movie', is_anime: false, watched_on: '2023-05-15' }, // Spring 2023
+        { media_type: 'tv', is_anime: false, watched_on: '2023-12-15' }     // Winter 2023-2024
     ];
 
     it('filters by media type', () => {

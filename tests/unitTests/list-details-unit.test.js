@@ -13,7 +13,7 @@ describe('Search Results Normalization', () => {
 
     it('filters out persons for tiered lists and maps composite album IDs', () => {
         const tmdb = [{ id: 1, title: 'Movie A', media_type: 'movie' }, { id: 2, name: 'Actor A', media_type: 'person' }];
-        const albums = { results: { albummatches: { album: [{ name: 'Thriller', artist: 'MJ' }] } } };
+        const albums = { albums: [{ name: 'Thriller', artist: 'MJ' }] };
         
         // isTiered = false (Filters out person)
         const standardResults = processSearchResults(tmdb, [], null, false);

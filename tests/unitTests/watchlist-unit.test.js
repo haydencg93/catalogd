@@ -3,9 +3,9 @@ import { calculatePagination } from '../../js/logic/watchlist-logic.js';
 
 describe('Watchlist Pagination Math', () => {
     const mockItems = [
-        { id: 1, media_type: 'movie' },
-        { id: 2, media_type: 'movie' },
-        { id: 3, media_type: 'tv' }
+        { id: 1, media_type: 'movie', is_anime: false },
+        { id: 2, media_type: 'movie', is_anime: false },
+        { id: 3, media_type: 'tv', is_anime: false }
     ];
 
     it('filters items correctly before paginating', () => {

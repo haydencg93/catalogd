@@ -6,8 +6,8 @@ import {
 } from '../../js/logic/diary-logic.js';
 
 const mockLogs = [
-    { id: 1, media_type: 'movie', rating: 5, release_year: 1995, is_liked: true, notes: 'Great', runtime: 120 },
-    { id: 2, media_type: 'tv', rating: 3, release_year: 2008, is_liked: false, notes: '', runtime: 45 },
+    { id: 1, media_type: 'movie', is_anime: false, rating: 5, release_year: 1995, is_liked: true, notes: 'Great', runtime: 120 },
+    { id: 2, media_type: 'tv', is_anime: false, rating: 3, release_year: 2008, is_liked: false, notes: '', runtime: 45 },
     { id: 3, media_type: 'book', rating: 4, release_year: null, is_liked: true, notes: 'Good read', runtime: 0, is_finished: true }
 ];
 
