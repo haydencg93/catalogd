@@ -7,6 +7,22 @@ import {
     getUniversalId,
     validateVibeInput,
     evaluateStreamingAvailability,
+    buildRecommendationPayload,
+    buildPickerOptions,
+    togglePick,
+    countPicks,
+    formatMatchedFeatures,
+    sortRecommendationsBySimilarity,
+    selectRecommendationsForDisplay,
+    buildRecommendationSections,
+    getProfileStreamingServices,
+    normalizePick,
+    MAX_PICKS_PER_TITLE,
+    PICK_MATCH_SLOTS,
+    DISPLAY_LIMIT,
+    SECTION_DISPLAY_LIMIT,
+    SEARCH_MODE_EACH,
+    SEARCH_MODE_BLEND,
 } from "./logic/recs-logic.js";
 import {
     classifyTMDBItems,
@@ -23,6 +39,27 @@ let PROXY_URL = "";
 // Global vars
 const favoriteInputs = [];
 const userStreamingServices = [];
+const featurePicks = {};
+const favoriteMetaCache = new Map();
+let searchMode = SEARCH_MODE_EACH;
+let isGenerating = false;
+
+// Picker state
+let pickerOpen = false;
+let pickerLoading = false;
+let pickerCloseTimer = null;
+let pickerCloseHandler = null;
+let pickerRequestSeq = 0;
+let pickerLastFocus = null;
+let backgroundLocked = false;
+let previousBodyOverflow = "";
+let previousBodyPaddingRight = "";
+
+const PICKER_CLOSE_FALLBACK_MS = 320;
+const MODE_HINTS = {
+    [SEARCH_MODE_EACH]: "Each title gets its own search and its own section of results.",
+    [SEARCH_MODE_BLEND]: "One shared search blends all titles together.",
+};
 
 // Transparent placeholder; CSS provides the themed media fallback gradient.
 const EMPTY_IMG =
@@ -40,6 +77,21 @@ const resultsHeader = document.getElementById("results-header");
 const pageLoader = document.getElementById("recs-page-loader");
 const pageContent = document.getElementById("recs-content");
 const generateLoader = document.getElementById("recs-generate-loader");
+const appHeader = document.querySelector("app-header");
+const tuningBlock = document.getElementById("taste-tuning");
+const modeGroup = document.getElementById("rec-mode-group");
+const modeInputs = Array.from(document.querySelectorAll('input[name="rec-mode"]'));
+const modeHint = document.getElementById("rec-mode-hint");
+const openPickerBtn = document.getElementById("open-picker-btn");
+const pickerBtnLabel = document.getElementById("picker-btn-label");
+const pickerSummary = document.getElementById("picker-summary");
+const pickerOverlay = document.getElementById("picker-overlay");
+const pickerSheet = document.getElementById("picker-sheet");
+const pickerBody = document.getElementById("picker-body");
+const pickerCloseBtn = document.getElementById("picker-close-btn");
+const pickerClearBtn = document.getElementById("picker-clear-btn");
+const pickerDoneBtn = document.getElementById("picker-done-btn");
+const pickerLive = document.getElementById("picker-live");
 
 function escapeHtml(value) {
     return String(value ?? "")
@@ -70,24 +122,53 @@ function setPosterFallback(img) {
     );
 }
 
+function setInert(element, value) {
+    if (!element) return;
+    if (value) element.setAttribute("inert", "");
+    else element.removeAttribute("inert");
+}
+
 // ----------------------------------------
 // Initialization
 // ----------------------------------------
+async function loadUserStreamingServices(user) {
+    userStreamingServices.length = 0;
+    if (!user) return;
+
+    try {
+        const { data: profile, error } = await supabaseClient
+            .from("profiles")
+            .select("services")
+            .eq("id", user.id)
+            .single();
+
+        if (error) throw error;
+        userStreamingServices.push(...getProfileStreamingServices(profile));
+    } catch (error) {
+        console.warn("Could not load streaming services:", error);
+    }
+}
+
 async function initRecs() {
     try {
         configData = await loadConfig();
         PROXY_URL = configData.proxy_url;
         supabaseClient = await getSupabaseClient();
         await customElements.whenDefined("app-header");
-        await document.querySelector("app-header")?.initializeAuth(supabaseClient);
+        const header = document.querySelector("app-header");
+        const user = header ? await header.initializeAuth(supabaseClient) : null;
+        await loadUserStreamingServices(user);
 
         setupLiveSearch();
+        setupTuningControls();
         pageLoader.stop();
         pageContent.hidden = false;
         pageContent.setAttribute("aria-busy", "false");
     } catch (err) {
         console.error("[E] Could not load config.json:", err);
-        pageLoader.showMessage("Unable to prepare recommendations. Refresh the page to try again.");
+        pageLoader.showMessage(
+            "Unable to prepare recommendations. Refresh the page to try again.",
+        );
         setStatus("Error loading configuration.", "error");
     }
 }
@@ -161,7 +242,9 @@ function setupLiveSearch() {
                     "movie",
                 );
                 movieItems.forEach((item) => {
-                    const year = item.release_date ? ` (${item.release_date.split("-")[0]})` : "";
+                    const year = item.release_date
+                        ? ` (${item.release_date.split("-")[0]})`
+                        : "";
                     const img = item.poster_path
                         ? `https://image.tmdb.org/t/p/w92${item.poster_path}`
                         : EMPTY_IMG;
@@ -242,9 +325,17 @@ function addVibeInput(item) {
     renderTags();
 }
 
-window.removeInput = function (index) {
+function removeInputAt(index) {
+    const removed = favoriteInputs[index];
+    if (!removed) return;
+
     favoriteInputs.splice(index, 1);
+    delete featurePicks[String(removed.universalId)];
     renderTags();
+}
+
+window.removeInput = function (index) {
+    removeInputAt(index);
 };
 
 function renderTags() {
@@ -253,6 +344,7 @@ function renderTags() {
         tagsContainer.appendChild(emptyMsg);
         emptyMsg.style.display = "block";
         generateBtn.disabled = true;
+        syncTuningUi();
         return;
     }
 
@@ -282,23 +374,486 @@ function renderTags() {
         tagsContainer.appendChild(tag);
     });
 
-    generateBtn.disabled = false;
+    generateBtn.disabled = isGenerating;
+    syncTuningUi();
+}
+
+// ----------------------------------------
+// Search Tuning (Modes + Liked Picks)
+// ----------------------------------------
+function syncModeUi() {
+    const selected = modeInputs.find((input) => input.checked);
+    searchMode = selected?.value === SEARCH_MODE_BLEND ? SEARCH_MODE_BLEND : SEARCH_MODE_EACH;
+    modeHint.textContent = MODE_HINTS[searchMode];
+}
+
+function setGenerating(value) {
+    isGenerating = value;
+    generateBtn.disabled = value || favoriteInputs.length === 0;
+    openPickerBtn.disabled = value;
+}
+
+function syncClearButton() {
+    pickerClearBtn.disabled = pickerLoading || countPicks(featurePicks) === 0;
+}
+
+function syncTuningUi() {
+    const count = favoriteInputs.length;
+    tuningBlock.hidden = count === 0;
+    modeGroup.hidden = count < 2;
+    openPickerBtn.disabled = isGenerating;
+
+    const total = countPicks(featurePicks);
+    pickerBtnLabel.textContent =
+        total > 0 ? `Edit liked picks (${total})` : "Choose what you liked";
+
+    if (total === 0) {
+        pickerSummary.hidden = true;
+        pickerSummary.textContent = "";
+    } else {
+        const pickedTitles = favoriteInputs.filter(
+            (favorite) => (featurePicks[String(favorite.universalId)] || []).length > 0,
+        );
+        const seen = new Set();
+        const picks = [];
+
+        for (const favorite of favoriteInputs) {
+            for (const pick of featurePicks[String(favorite.universalId)] || []) {
+                const key = normalizePick(pick);
+                if (seen.has(key)) continue;
+                seen.add(key);
+                picks.push(pick);
+            }
+        }
+
+        const shown = picks.slice(0, 4).join(", ");
+        const more = picks.length > 4 ? ` +${picks.length - 4} more` : "";
+        pickerSummary.textContent = `${total} ${
+            total === 1 ? "pick" : "picks"
+        } across ${pickedTitles.length} ${
+            pickedTitles.length === 1 ? "title" : "titles"
+        }: ${shown}${more}. Picks favor close matches; Similarity stays the raw score.`;
+        pickerSummary.hidden = false;
+    }
+
+    syncClearButton();
+}
+
+function formatTypeLabel(type) {
+    if (type === "tv") return "TV";
+    if (type === "movie") return "Movie";
+    if (type === "book") return "Book";
+    return type || "";
+}
+
+async function fetchFavoriteMetadata(ids) {
+    const { data, error } = await supabaseClient
+        .from("global_movies")
+        .select("tmdb_id, tags, overview")
+        .in("tmdb_id", ids);
+
+    if (error) throw new Error(error.message || "Could not load title details.");
+
+    const rows = new Map();
+    for (const row of data || []) {
+        if (!row || row.tmdb_id === undefined || row.tmdb_id === null) continue;
+
+        rows.set(String(row.tmdb_id), {
+            tags: Array.isArray(row.tags) ? row.tags.join(", ") : String(row.tags ?? ""),
+            overview: typeof row.overview === "string" ? row.overview : "",
+        });
+    }
+    return rows;
+}
+
+async function ensureFavoriteMetadata() {
+    const missing = favoriteInputs.filter(
+        (favorite) => !favoriteMetaCache.has(String(favorite.universalId)),
+    );
+    if (missing.length === 0) return;
+
+    const rows = await fetchFavoriteMetadata(missing.map((favorite) => favorite.universalId));
+    for (const favorite of missing) {
+        const key = String(favorite.universalId);
+        favoriteMetaCache.set(key, rows.get(key) || null);
+    }
+}
+
+function renderChipGroup(label, items, favoriteKey, selectedKeys, atLimit) {
+    if (items.length === 0) return "";
+
+    const chips = items
+        .map((item) => {
+            const isSelected = selectedKeys.has(normalizePick(item));
+            const disabled = atLimit && !isSelected;
+            return `<button type="button" class="pick-chip${
+                isSelected ? " is-selected" : ""
+            }" data-favorite-key="${escapeHtml(favoriteKey)}" data-feature="${escapeHtml(
+                item,
+            )}" aria-pressed="${isSelected ? "true" : "false"}"${
+                disabled ? " disabled" : ""
+            }><span class="pick-chip-mark" aria-hidden="true">✓</span><span>${escapeHtml(
+                item,
+            )}</span></button>`;
+        })
+        .join("");
+
+    return `<div class="picker-group"><h3 class="picker-group-label">${label}</h3><div class="picker-chips">${chips}</div></div>`;
+}
+
+function buildPickerCardHtml(favorite) {
+    const key = String(favorite.universalId);
+    const meta = favoriteMetaCache.get(key) || null;
+    const options = buildPickerOptions(meta?.tags, meta?.overview);
+    const picks = featurePicks[key] || [];
+    const selectedKeys = new Set(picks.map(normalizePick));
+    const atLimit = picks.length >= MAX_PICKS_PER_TITLE;
+
+    const tagHtml = renderChipGroup("Tags", options.tags, key, selectedKeys, atLimit);
+    const wordHtml = renderChipGroup(
+        "Description words",
+        options.words,
+        key,
+        selectedKeys,
+        atLimit,
+    );
+    const hasOptions = Boolean(tagHtml || wordHtml);
+
+    return `
+        <article class="picker-card" data-picker-card="${escapeHtml(key)}">
+            <header class="picker-card-header">
+                <div class="picker-card-heading">
+                    <h3 class="picker-card-title">${escapeHtml(favorite.title)}</h3>
+                    <span class="picker-card-type">${escapeHtml(
+                        formatTypeLabel(favorite.type),
+                    )}</span>
+                </div>
+                <span class="picker-card-count${atLimit ? " is-full" : ""}">${
+                    picks.length
+                }/${MAX_PICKS_PER_TITLE} picked</span>
+            </header>
+            <p class="picker-limit-note"${atLimit ? "" : " hidden"}>Limit reached. Remove a pick to choose another.</p>
+            ${
+                hasOptions
+                    ? `${tagHtml}${wordHtml}`
+                    : '<p class="picker-card-empty">No tags or description words are ready for this title yet.</p>'
+            }
+        </article>
+    `;
+}
+
+function renderPickerLoading() {
+    pickerLoading = true;
+    pickerBody.setAttribute("aria-busy", "true");
+    pickerBody.innerHTML = '<p class="picker-state" role="status">Loading tags and words...</p>';
+    syncClearButton();
+}
+
+function renderPickerError() {
+    pickerLoading = false;
+    pickerBody.setAttribute("aria-busy", "false");
+    pickerBody.innerHTML = `
+        <div class="picker-state picker-error">
+            <p>Could not load tags and words right now.</p>
+            <button type="button" class="secondary-btn picker-retry-btn" data-picker-retry>Try again</button>
+        </div>
+    `;
+    syncClearButton();
+}
+
+function renderPickerCards() {
+    pickerLoading = false;
+    pickerBody.setAttribute("aria-busy", "false");
+
+    if (favoriteInputs.length === 0) {
+        pickerBody.innerHTML = '<p class="picker-state">Add a title first.</p>';
+    } else {
+        pickerBody.innerHTML = favoriteInputs.map(buildPickerCardHtml).join("");
+    }
+    syncClearButton();
+}
+
+async function loadPickerContent() {
+    const requestId = ++pickerRequestSeq;
+    renderPickerLoading();
+
+    try {
+        await ensureFavoriteMetadata();
+        if (!pickerOpen || requestId !== pickerRequestSeq) return;
+        renderPickerCards();
+    } catch (error) {
+        console.error("Could not load title details for picker:", error);
+        if (!pickerOpen || requestId !== pickerRequestSeq) return;
+        renderPickerError();
+    }
+}
+
+function setBackgroundLocked(locked) {
+    if (locked === backgroundLocked) return;
+    backgroundLocked = locked;
+
+    if (locked) {
+        previousBodyOverflow = document.body.style.overflow;
+        previousBodyPaddingRight = document.body.style.paddingRight;
+        const scrollbarGap = window.innerWidth - document.documentElement.clientWidth;
+        const currentPaddingRight =
+            parseFloat(window.getComputedStyle(document.body).paddingRight) || 0;
+
+        document.body.style.overflow = "hidden";
+        if (scrollbarGap > 0) {
+            document.body.style.paddingRight = `${currentPaddingRight + scrollbarGap}px`;
+        }
+        setInert(pageContent, true);
+        setInert(appHeader, true);
+        return;
+    }
+
+    document.body.style.overflow = previousBodyOverflow;
+    document.body.style.paddingRight = previousBodyPaddingRight;
+    setInert(pageContent, false);
+    setInert(appHeader, false);
+}
+
+function clearPendingPickerClose() {
+    if (pickerCloseTimer) {
+        clearTimeout(pickerCloseTimer);
+        pickerCloseTimer = null;
+    }
+    if (pickerCloseHandler) {
+        pickerSheet.removeEventListener("transitionend", pickerCloseHandler);
+        pickerCloseHandler = null;
+    }
+}
+
+function finishClosePicker() {
+    clearPendingPickerClose();
+    if (pickerOpen) return;
+
+    pickerOverlay.hidden = true;
+    setBackgroundLocked(false);
+
+    const target =
+        pickerLastFocus && document.contains(pickerLastFocus) ? pickerLastFocus : openPickerBtn;
+    pickerLastFocus = null;
+    if (target && typeof target.focus === "function") {
+        target.focus({ preventScroll: true });
+    }
+}
+
+function openPicker() {
+    if (isGenerating || pickerOpen) return;
+
+    clearPendingPickerClose();
+    pickerOpen = true;
+    pickerRequestSeq += 1;
+    pickerLastFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+
+    pickerOverlay.hidden = false;
+    setBackgroundLocked(true);
+    pickerSheet.focus({ preventScroll: true });
+
+    if (prefersReducedMotion()) {
+        pickerOverlay.classList.add("is-open");
+    } else {
+        requestAnimationFrame(() => {
+            if (pickerOpen) pickerOverlay.classList.add("is-open");
+        });
+    }
+
+    const allCached = favoriteInputs.every((favorite) =>
+        favoriteMetaCache.has(String(favorite.universalId)),
+    );
+    if (allCached) renderPickerCards();
+    else loadPickerContent();
+}
+
+function closePicker() {
+    if (!pickerOpen) return;
+
+    pickerOpen = false;
+    pickerOverlay.classList.remove("is-open");
+
+    if (prefersReducedMotion()) {
+        finishClosePicker();
+        return;
+    }
+
+    clearPendingPickerClose();
+
+    const onTransitionEnd = (event) => {
+        if (event.target !== pickerSheet || event.propertyName !== "transform") return;
+        finishClosePicker();
+    };
+
+    pickerCloseHandler = onTransitionEnd;
+    pickerSheet.addEventListener("transitionend", onTransitionEnd);
+    pickerCloseTimer = setTimeout(finishClosePicker, PICKER_CLOSE_FALLBACK_MS);
+}
+
+function syncPickerCard(favoriteKey) {
+    const picks = featurePicks[favoriteKey] || [];
+    const selectedKeys = new Set(picks.map(normalizePick));
+    const atLimit = picks.length >= MAX_PICKS_PER_TITLE;
+    const card = Array.from(pickerBody.querySelectorAll(".picker-card")).find(
+        (element) => element.dataset.pickerCard === favoriteKey,
+    );
+    if (!card) return;
+
+    card.querySelectorAll(".pick-chip").forEach((chip) => {
+        const isSelected = selectedKeys.has(normalizePick(chip.dataset.feature));
+        chip.classList.toggle("is-selected", isSelected);
+        chip.setAttribute("aria-pressed", isSelected ? "true" : "false");
+        chip.disabled = atLimit && !isSelected;
+    });
+
+    const countEl = card.querySelector(".picker-card-count");
+    if (countEl) {
+        countEl.textContent = `${picks.length}/${MAX_PICKS_PER_TITLE} picked`;
+        countEl.classList.toggle("is-full", atLimit);
+    }
+
+    const limitNote = card.querySelector(".picker-limit-note");
+    if (limitNote) limitNote.hidden = !atLimit;
+}
+
+function handlePickerBodyClick(event) {
+    const target = event.target instanceof Element ? event.target : null;
+    if (!target) return;
+
+    if (target.closest("[data-picker-retry]")) {
+        if (!pickerLoading) loadPickerContent();
+        return;
+    }
+
+    const chip = target.closest(".pick-chip");
+    if (!chip || chip.disabled) return;
+
+    const favoriteKey = chip.dataset.favoriteKey;
+    const feature = chip.dataset.feature;
+    if (!favoriteKey || !feature) return;
+
+    const favorite = favoriteInputs.find(
+        (item) => String(item.universalId) === favoriteKey,
+    );
+    const title = favorite?.title || "this title";
+    const current = featurePicks[favoriteKey] || [];
+    const wasSelected = current.some((pick) => normalizePick(pick) === normalizePick(feature));
+    const next = togglePick(current, feature, MAX_PICKS_PER_TITLE);
+
+    if (next.length === current.length && !wasSelected) return;
+
+    if (next.length === 0) delete featurePicks[favoriteKey];
+    else featurePicks[favoriteKey] = next;
+
+    syncPickerCard(favoriteKey);
+    syncTuningUi();
+
+    pickerLive.textContent = wasSelected
+        ? `${feature} removed from ${title}. ${next.length} of ${MAX_PICKS_PER_TITLE} picks.`
+        : `${feature} added to ${title}. ${next.length} of ${MAX_PICKS_PER_TITLE} picks.`;
+}
+
+function clearAllPicks() {
+    if (pickerLoading || countPicks(featurePicks) === 0) return;
+
+    for (const favorite of favoriteInputs) {
+        delete featurePicks[String(favorite.universalId)];
+    }
+
+    for (const favorite of favoriteInputs) {
+        syncPickerCard(String(favorite.universalId));
+    }
+    syncTuningUi();
+    pickerLive.textContent = "All picks cleared.";
+    pickerDoneBtn.focus({ preventScroll: true });
+}
+
+function getPickerFocusableElements() {
+    return Array.from(
+        pickerSheet.querySelectorAll(
+            'button:not([disabled]), [href], input:not([disabled]), [tabindex]:not([tabindex="-1"])',
+        ),
+    ).filter((element) => element instanceof HTMLElement && element.offsetParent !== null);
+}
+
+function handleGlobalKeydown(event) {
+    if (!pickerOpen) return;
+
+    if (event.key === "Escape") {
+        event.preventDefault();
+        closePicker();
+        return;
+    }
+
+    if (event.key !== "Tab") return;
+
+    const focusable = getPickerFocusableElements();
+    if (focusable.length === 0) {
+        event.preventDefault();
+        pickerSheet.focus({ preventScroll: true });
+        return;
+    }
+
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+    const active = document.activeElement;
+
+    if (event.shiftKey) {
+        if (active === first || active === pickerSheet || !pickerSheet.contains(active)) {
+            event.preventDefault();
+            last.focus();
+        }
+        return;
+    }
+
+    if (active === last || !pickerSheet.contains(active)) {
+        event.preventDefault();
+        first.focus();
+    }
+}
+
+function setupTuningControls() {
+    modeInputs.forEach((input) => {
+        input.addEventListener("change", () => {
+            if (input.checked) syncModeUi();
+        });
+    });
+
+    openPickerBtn.addEventListener("click", openPicker);
+    pickerCloseBtn.addEventListener("click", closePicker);
+    pickerDoneBtn.addEventListener("click", closePicker);
+    pickerClearBtn.addEventListener("click", clearAllPicks);
+    pickerBody.addEventListener("click", handlePickerBodyClick);
+    pickerOverlay.addEventListener("click", (event) => {
+        if (
+            event.target === pickerOverlay ||
+            (event.target instanceof Element && event.target.closest("[data-picker-close]"))
+        ) {
+            closePicker();
+        }
+    });
+    document.addEventListener("keydown", handleGlobalKeydown);
+
+    syncModeUi();
+    syncTuningUi();
 }
 
 // ----------------------------------------
 // Edge Function Controller
 // ----------------------------------------
 generateBtn.addEventListener("click", async () => {
-    if (!configData) return;
+    if (!configData || isGenerating || favoriteInputs.length === 0) return;
 
-    const checkboxes = document.querySelectorAll(".output-checkbox input:checked");
+    const checkboxes = document.querySelectorAll(
+        ".output-checkbox:not(.output-checkbox-services) input:checked",
+    );
     const desiredOutputs = Array.from(checkboxes).map((cb) => cb.value);
 
     if (desiredOutputs.length === 0) {
         return alert("Please select at least one target media type.");
     }
 
-    generateBtn.disabled = true;
+    setGenerating(true);
     generateBtn.textContent = "Calculating Vibe...";
     setStatus();
     resultsGrid.innerHTML = "";
@@ -306,7 +861,13 @@ generateBtn.addEventListener("click", async () => {
     generateLoader.start("Crafting your recommendations...");
 
     try {
-        console.log("[I] Sending accurate IDs to Edge Function...");
+        const payload = buildRecommendationPayload(
+            favoriteInputs,
+            desiredOutputs,
+            favoriteInputs.length >= 2 ? searchMode : SEARCH_MODE_BLEND,
+            featurePicks,
+        );
+        console.log("[I] Sending recommendation request...", payload);
 
         const response = await fetch(
             `${configData.supabase_url}/functions/v1/get-recommendations`,
@@ -316,10 +877,7 @@ generateBtn.addEventListener("click", async () => {
                     "Content-Type": "application/json",
                     Authorization: `Bearer ${configData.supabase_key}`,
                 },
-                body: JSON.stringify({
-                    favoriteIds: favoriteInputs.map((f) => f.universalId),
-                    desiredOutputs,
-                }),
+                body: JSON.stringify(payload),
             },
         );
 
@@ -330,7 +888,7 @@ generateBtn.addEventListener("click", async () => {
         }
 
         console.log("[S] Received recommendations!");
-        await renderRecommendations(data.recommendations);
+        await renderRecommendations(data.recommendations, data.sections, payload.mode);
         generateLoader.stop();
         if (resultsGrid.childElementCount > 0) {
             resultsHeader.style.display = "block";
@@ -346,7 +904,7 @@ generateBtn.addEventListener("click", async () => {
         setStatus("AI Engine is currently unavailable.", "error");
     } finally {
         generateLoader.stop();
-        generateBtn.disabled = false;
+        setGenerating(false);
         generateBtn.textContent = "Generate Recommendations";
     }
 });
@@ -354,103 +912,279 @@ generateBtn.addEventListener("click", async () => {
 // ----------------------------------------
 // UI Rendering (Outputs)
 // ----------------------------------------
-async function renderRecommendations(recs) {
-    if (!recs || recs.length === 0) {
+async function renderRecommendations(recs, sections, mode) {
+    const recList = Array.isArray(recs) ? recs : [];
+    const sectionModels = buildRecommendationSections(recList, sections, mode, favoriteInputs);
+    const totalSectionRecs = sectionModels.reduce(
+        (total, section) => total + section.recs.length,
+        0,
+    );
+
+    if (recList.length === 0 && totalSectionRecs === 0) {
         setStatus("No recommendations found. Try adding different items!", "warning");
         return;
     }
 
     const toggle = document.getElementById("services-toggle");
-    const filterStreaming = toggle && toggle.checked && userStreamingServices.length > 0;
+    const wantsStreamingFilter = Boolean(toggle && toggle.checked);
+    const filterStreaming = wantsStreamingFilter && userStreamingServices.length > 0;
+    const streamingFilterSkipped = wantsStreamingFilter && userStreamingServices.length === 0;
+    const hasNamedSections =
+        mode === SEARCH_MODE_EACH &&
+        sectionModels.some((section) => section.sourceTitle || section.sourceId);
+    const sectionLimit = hasNamedSections ? SECTION_DISPLAY_LIMIT : DISPLAY_LIMIT;
+    const pickSlots = Math.min(PICK_MATCH_SLOTS, sectionLimit);
+    const displayDataCache = new Map();
 
-    let visibleCount = 0;
-    const targetCount = 12;
+    const getMatchedCount = (rec) =>
+        Array.isArray(rec?.matched_features) ? rec.matched_features.length : 0;
 
-    for (const rec of recs) {
-        if (visibleCount >= targetCount) break;
+    const loadDisplayData = (rec) => {
+        const key = `${rec.media_type ?? ""}_${rec.id}`;
+        if (displayDataCache.has(key)) return displayDataCache.get(key);
 
-        // Check availability before rendering if filter is enabled
-        let posterUrl = null;
-        let isAvailable = true;
+        const promise = (async () => {
+            let posterUrl = null;
+            let isAvailable = true;
 
-        if (rec.media_type === "movie" || rec.media_type === "tv") {
-            try {
-                const res = await fetch(
-                    `${PROXY_URL}/api/tmdb/${rec.media_type}/${rec.id}?append_to_response=watch/providers`,
-                ).then((r) => r.json());
+            if (rec.media_type === "movie" || rec.media_type === "tv") {
+                // If availability cannot be checked while the filter is on,
+                // hide the card instead of showing an unverified match.
+                if (filterStreaming) isAvailable = false;
+                try {
+                    const res = await fetch(
+                        `${PROXY_URL}/api/tmdb/${rec.media_type}/${rec.id}?append_to_response=watch/providers`,
+                    ).then((r) => r.json());
 
-                if (filterStreaming) {
-                    const providers = res["watch/providers"]?.results?.US;
-                    isAvailable = evaluateStreamingAvailability(providers, userStreamingServices);
+                    if (filterStreaming) {
+                        const providers = res["watch/providers"]?.results?.US;
+                        isAvailable = evaluateStreamingAvailability(providers, userStreamingServices);
+                    }
+
+                    // Re-confirm the category from the API so old recommendation
+                    // payloads never report an unconfirmed item as non-anime.
+                    rec.is_anime = getAnimeClassification({
+                        ...res,
+                        media_type: rec.media_type,
+                    });
+
+                    if (res.poster_path) {
+                        posterUrl = `https://image.tmdb.org/t/p/w185${res.poster_path}`;
+                    }
+                } catch (e) {
+                    console.error(`Error checking details for ${rec.title}:`, e);
                 }
-
-                // Re-confirm the category from the API so old recommendation
-                // payloads never report an unconfirmed item as non-anime.
-                rec.is_anime = getAnimeClassification({
-                    ...res,
-                    media_type: rec.media_type,
-                });
-
-                if (res.poster_path) {
-                    posterUrl = `https://image.tmdb.org/t/p/w185${res.poster_path}`;
+            } else if (rec.media_type === "book") {
+                try {
+                    const rawNum = parseInt(rec.id) - 100000000;
+                    const res = await fetch(`https://openlibrary.org/works/OL${rawNum}W.json`).then(
+                        (r) => r.json(),
+                    );
+                    if (res.covers && res.covers.length > 0) {
+                        posterUrl = `https://covers.openlibrary.org/b/id/${res.covers[0]}-M.jpg`;
+                    }
+                } catch (e) {
+                    console.error("Error checking book cover:", e);
                 }
-            } catch (e) {
-                console.error(`Error checking details for ${rec.title}:`, e);
             }
-        } else if (rec.media_type === "book") {
-            try {
-                const rawNum = parseInt(rec.id) - 100000000;
-                const res = await fetch(`https://openlibrary.org/works/OL${rawNum}W.json`).then(
-                    (r) => r.json(),
-                );
-                if (res.covers && res.covers.length > 0) {
-                    posterUrl = `https://covers.openlibrary.org/b/id/${res.covers[0]}-M.jpg`;
+
+            return {
+                rec,
+                posterUrl,
+                badgeItem: { media_type: rec.media_type, is_anime: rec.is_anime },
+                isAvailable,
+            };
+        })();
+
+        displayDataCache.set(key, promise);
+        return promise;
+    };
+
+    const renderSections = [];
+    const orderedRecs = [];
+
+    for (const section of sectionModels) {
+        const sorted = sortRecommendationsBySimilarity(section.recs);
+        let selectedRecs;
+
+        if (!filterStreaming) {
+            selectedRecs = selectRecommendationsForDisplay(sorted, sectionLimit);
+            await Promise.all(selectedRecs.map((rec) => loadDisplayData(rec)));
+        } else {
+            // Check cards in raw Similarity order until the section is full,
+            // then add the best available pick matches for this title.
+            const availableRecs = [];
+            const availableSet = new Set();
+
+            for (const rec of sorted) {
+                if (availableRecs.length >= sectionLimit) break;
+                const data = await loadDisplayData(rec);
+                if (data.isAvailable && !availableSet.has(rec)) {
+                    availableRecs.push(rec);
+                    availableSet.add(rec);
                 }
-            } catch (e) {
-                console.error("Error checking book cover:", e);
             }
+
+            const matchedCandidates = sorted
+                .filter((rec) => getMatchedCount(rec) > 0)
+                .sort((a, b) => getMatchedCount(b) - getMatchedCount(a));
+
+            let availableMatchCount = availableRecs.filter(
+                (rec) => getMatchedCount(rec) > 0,
+            ).length;
+
+            for (const rec of matchedCandidates) {
+                if (availableMatchCount >= pickSlots) break;
+                const data = await loadDisplayData(rec);
+                if (data.isAvailable && !availableSet.has(rec)) {
+                    availableRecs.push(rec);
+                    availableSet.add(rec);
+                    if (getMatchedCount(rec) > 0) availableMatchCount++;
+                }
+            }
+
+            selectedRecs = selectRecommendationsForDisplay(availableRecs, sectionLimit);
         }
 
-        // If streaming filter is on and item is not available, skip it
-        if (filterStreaming && !isAvailable) {
-            continue;
+        renderSections.push({ ...section, selectedRecs });
+        orderedRecs.push(...selectedRecs);
+    }
+
+    resultsGrid.innerHTML = "";
+    let sectionNumber = 0;
+
+    for (const section of renderSections) {
+        const wrapper = document.createElement("section");
+        wrapper.className = "rec-section";
+
+        if (section.sourceTitle) {
+            const heading = document.createElement("h3");
+            heading.className = "rec-section-title";
+            heading.id = `rec-section-title-${sectionNumber}`;
+            heading.textContent = `Closest to ${section.sourceTitle}`;
+            wrapper.setAttribute("aria-labelledby", heading.id);
+            wrapper.appendChild(heading);
         }
 
-        // Create and append the card
-        visibleCount++;
-        const card = document.createElement("a");
-        card.id = `rec-card-${rec.id}`;
-        card.className = "rec-horizontal-card";
-        card.href = `details.html?id=${encodeURIComponent(rec.id)}&type=${encodeURIComponent(rec.media_type)}`;
+        if (section.selectedRecs.length === 0) {
+            const note = document.createElement("p");
+            note.className = "rec-section-note";
+            const hasCandidates = section.recs.length > 0;
+            note.textContent =
+                filterStreaming && hasCandidates
+                    ? `No matches on your streaming services for ${
+                          section.sourceTitle || "this search"
+                      }.`
+                    : `No recommendations found for ${section.sourceTitle || "this search"}.`;
+            wrapper.appendChild(note);
+        } else {
+            const grid = document.createElement("div");
+            grid.className = "rec-cards-grid";
 
-        const shortOverview = rec.overview
-            ? `${rec.overview.substring(0, 130)}...`
-            : "No overview available.";
-        const badgeItem = { media_type: rec.media_type, is_anime: rec.is_anime };
+            for (const rec of section.selectedRecs) {
+                const item = await loadDisplayData(rec);
+                const card = document.createElement("a");
+                card.id = `rec-card-${sectionNumber}-${rec.media_type || "item"}-${rec.id}`;
+                card.className = "rec-horizontal-card";
+                card.href = `details.html?id=${encodeURIComponent(rec.id)}&type=${encodeURIComponent(
+                    rec.media_type,
+                )}`;
 
-        card.innerHTML = `
-            <img class="rec-poster" src="${escapeHtml(posterUrl || EMPTY_IMG)}" alt="">
+                const shortOverview = rec.overview
+                    ? `${rec.overview.substring(0, 130)}...`
+                    : "No overview available.";
+                const sourceTitle =
+                    !section.sourceTitle && typeof rec.source_title === "string"
+                        ? rec.source_title.trim()
+                        : "";
+                const matchedText = formatMatchedFeatures(rec.matched_features, 3);
+                const contextHtml =
+                    sourceTitle || matchedText
+                        ? `<span class="rec-context">
+                    ${
+                        sourceTitle
+                            ? `<span class="rec-source">Closest to ${escapeHtml(
+                                  sourceTitle,
+                              )}</span>`
+                            : ""
+                    }
+                    ${
+                        matchedText
+                            ? `<span class="rec-matched">Matched picks: ${escapeHtml(
+                                  matchedText,
+                              )}</span>`
+                            : ""
+                    }
+                </span>`
+                        : "";
+
+                card.innerHTML = `
+            <img class="rec-poster" src="${escapeHtml(item.posterUrl || EMPTY_IMG)}" alt="">
             <span class="rec-info">
                 <span class="rec-card-top">
-                    <span class="${escapeHtml(getMediaBadgeClass(badgeItem))}">${escapeHtml(getMediaBadgeLabel(badgeItem))}</span>
-                    <span class="match-score">Similarity: ${escapeHtml(rec.match_percentage)}%</span>
+                    <span class="${escapeHtml(
+                        getMediaBadgeClass(item.badgeItem),
+                    )}">${escapeHtml(getMediaBadgeLabel(item.badgeItem))}</span>
+                    <span class="match-score">Similarity: ${escapeHtml(
+                        rec.match_percentage,
+                    )}%</span>
                 </span>
                 <span class="rec-title">${escapeHtml(rec.title)}</span>
+                ${contextHtml}
                 <span class="rec-overview">${escapeHtml(shortOverview)}</span>
             </span>
         `;
 
-        const poster = card.querySelector(".rec-poster");
-        if (poster) setPosterFallback(poster);
+                const poster = card.querySelector(".rec-poster");
+                if (poster) setPosterFallback(poster);
 
-        resultsGrid.appendChild(card);
+                grid.appendChild(card);
+            }
+
+            wrapper.appendChild(grid);
+        }
+
+        resultsGrid.appendChild(wrapper);
+        sectionNumber += 1;
     }
 
-    if (visibleCount === 0) {
+    if (orderedRecs.length > 0) {
+        console.log(
+            "[I] Displayed recommendations (highest Similarity first):",
+            renderSections.flatMap((section) =>
+                section.selectedRecs.map(
+                    (rec) =>
+                        `${
+                            section.sourceTitle ? `${section.sourceTitle} -> ` : ""
+                        }${rec.title}: ${rec.match_percentage}%`,
+                ),
+            ),
+        );
+
+        const hasPicks = countPicks(featurePicks) > 0;
+        const hasMatchedFeatureField = orderedRecs.every((rec) =>
+            Array.isArray(rec.matched_features),
+        );
+        const matchedCount = orderedRecs.filter((rec) => getMatchedCount(rec) > 0).length;
+
+        if (hasPicks && hasMatchedFeatureField && matchedCount === 0) {
+            setStatus(
+                "Your picks did not match these top cards. Try other words or Blended mode.",
+                "warning",
+            );
+        } else if (streamingFilterSkipped) {
+            setStatus(
+                "Add your streaming services in Settings to use this filter. Showing all matches.",
+                "warning",
+            );
+        }
+    } else if (filterStreaming) {
         setStatus(
             "Matches found, but none are on your streaming services. Try unchecking the filter!",
             "warning",
         );
+    } else {
+        setStatus("No recommendations found. Try adding different items!", "warning");
     }
 }
 

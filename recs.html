@@ -23,8 +23,9 @@
         <main id="recs-content" class="recs-container" hidden aria-busy="true">
             <h1 class="section-title">Discover Your Next Favorite</h1>
             <p class="recs-subtitle">
-                Feed the ML Model a few things you love, and it will mathematically calculate what
-                you should explore next across movies, shows, and books.
+                Feed the ML Model a few things you love, and it will calculate what to explore next
+                across movies, shows, anime, and books. Pick tags and description words you liked to
+                shape the search.
             </p>
 
             <div class="engine-builder">
@@ -51,6 +52,39 @@
                         <p class="meta empty-inputs-msg" id="empty-inputs-msg">
                             No inputs added yet.
                         </p>
+                    </div>
+
+                    <div id="taste-tuning" class="taste-tuning" hidden>
+                        <fieldset id="rec-mode-group" class="rec-mode-group" hidden>
+                            <legend class="tuning-label">Search style</legend>
+                            <div class="rec-mode-switch">
+                                <input
+                                    type="radio"
+                                    name="rec-mode"
+                                    id="rec-mode-each"
+                                    value="each"
+                                    checked
+                                />
+                                <label for="rec-mode-each">From each title</label>
+                                <input
+                                    type="radio"
+                                    name="rec-mode"
+                                    id="rec-mode-blend"
+                                    value="blend"
+                                />
+                                <label for="rec-mode-blend">Blended</label>
+                            </div>
+                            <p class="tuning-hint" id="rec-mode-hint">
+                                Each title gets its own search and its own section of results.
+                            </p>
+                        </fieldset>
+
+                        <div class="rec-picker-controls">
+                            <button type="button" id="open-picker-btn" class="secondary-btn rec-picker-btn">
+                                <span id="picker-btn-label">Choose what you liked</span>
+                            </button>
+                            <p id="picker-summary" class="tuning-hint rec-picker-summary" hidden></p>
+                        </div>
                     </div>
                 </div>
 
@@ -103,6 +137,52 @@
             <h2 id="results-header" class="section-title">Your Recommendations</h2>
             <div class="grid" id="results-grid"></div>
         </main>
+
+        <div id="picker-overlay" class="picker-overlay" hidden>
+            <div class="picker-scrim" data-picker-close></div>
+            <section
+                id="picker-sheet"
+                class="picker-sheet"
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="picker-title"
+                aria-describedby="picker-desc"
+                tabindex="-1"
+            >
+                <header class="picker-header">
+                    <div class="picker-heading">
+                        <h2 id="picker-title" class="picker-title">Choose what you liked</h2>
+                        <p id="picker-desc" class="picker-desc">
+                            Pick tags and words from each title. Up to 12 picks for each title. Picks
+                            favor close matches; Similarity stays the raw score.
+                        </p>
+                    </div>
+                    <button
+                        type="button"
+                        id="picker-close-btn"
+                        class="picker-close"
+                        aria-label="Close picker"
+                    >
+                        ×
+                    </button>
+                </header>
+                <div id="picker-body" class="picker-body"></div>
+                <footer class="picker-footer">
+                    <button
+                        type="button"
+                        id="picker-clear-btn"
+                        class="secondary-btn picker-clear-btn"
+                        disabled
+                    >
+                        Clear all picks
+                    </button>
+                    <button type="button" id="picker-done-btn" class="primary-btn picker-done-btn">
+                        Done
+                    </button>
+                </footer>
+                <p id="picker-live" class="rec-visually-hidden" role="status" aria-live="polite"></p>
+            </section>
+        </div>
 
         <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
         <script type="module" src="js/recs.js"></script>
