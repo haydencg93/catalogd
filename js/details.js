@@ -2119,7 +2119,7 @@ window.loadSimilar = async function (filterType = "all") {
 
                 const match = Number(item.match_percentage);
 
-                const matchLabel = Number.isFinite(match) ? `${match}% Match` : "";
+                const matchLabel = Number.isFinite(match) ? `Similarity: ${match}%` : "";
 
                 card.innerHTML = `
                     <div class="poster-wrapper">

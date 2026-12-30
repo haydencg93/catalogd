@@ -59,7 +59,7 @@ Upon receiving the recommendations array, `renderRecommendations()` executes a l
 2. **Intersection Analysis:** It checks if there is any intersection between the item's available platforms and the user's cached `userStreamingServices` array. If the item is only available on platforms the user does not subscribe to, the script `continue`s to the next item, completely skipping the rendering phase.
 
 
-3. **Result Layout:** Approved items are injected into the `#results-grid` as `.rec-horizontal-card` elements. These cards feature a high-resolution poster, the calculated Match Percentage, and a truncated 130-character text overview.
+3. **Result Layout:** Approved items are injected into the `#results-grid` as `.rec-horizontal-card` elements. These cards feature a high-resolution poster, the calculated Similarity percentage, and a truncated 130-character text overview.
 
 
 

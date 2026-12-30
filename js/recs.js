@@ -433,7 +433,7 @@ async function renderRecommendations(recs) {
             <span class="rec-info">
                 <span class="rec-card-top">
                     <span class="${escapeHtml(getMediaBadgeClass(badgeItem))}">${escapeHtml(getMediaBadgeLabel(badgeItem))}</span>
-                    <span class="match-score">${escapeHtml(rec.match_percentage)}% Match</span>
+                    <span class="match-score">Similarity: ${escapeHtml(rec.match_percentage)}%</span>
                 </span>
                 <span class="rec-title">${escapeHtml(rec.title)}</span>
                 <span class="rec-overview">${escapeHtml(shortOverview)}</span>

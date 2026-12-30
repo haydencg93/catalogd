@@ -75,7 +75,7 @@ The book interface replaces streaming providers with links to libraries (WorldCa
 
 ## AI Recommendations (Taste Graph)
 
-The "If You Liked This..." section utilizes a Supabase Edge Function (`/functions/v1/get-recommendations`) to generate mathematically similar media suggestions. The client sends the current media ID to the vector database, which returns an array of visually rich recommendations complete with a "Match Percentage". To ensure the recommendation engine is aware of the current item, `checkAndQueueMedia()` silently checks if the item exists in the `global_movies` table; if absent, it upserts the metadata so a nightly background process can generate its machine learning embeddings.
+The "If You Liked This..." section utilizes a Supabase Edge Function (`/functions/v1/get-recommendations`) to generate mathematically similar media suggestions. The client sends the current media ID to the vector database, which returns an array of visually rich recommendations complete with a "Similarity" percentage. To ensure the recommendation engine is aware of the current item, `checkAndQueueMedia()` silently checks if the item exists in the `global_movies` table; if absent, it upserts the metadata so a nightly background process can generate its machine learning embeddings.
 
 ## Responsive Layout Architecture
 
