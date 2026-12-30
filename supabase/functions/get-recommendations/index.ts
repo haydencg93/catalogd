@@ -11,6 +11,7 @@ const BASE_CANDIDATE_LIMIT = 100;
 const ANIME_CANDIDATE_LIMIT = 3000;
 const MIN_VISUAL_RESULTS = 12;
 const SUPPORTED_OUTPUTS = ['movie', 'tv', 'book'] as const;
+const QDRANT_COLLECTION = 'movies_v2';
 
 // Extract math complexity out of the main block
 function calculateAverageVector(qdrantPoints: any[], vectorLength: number): number[] {
@@ -66,7 +67,7 @@ serve(async (req) => {
     });
 
     // 1. Fetch Vectors from Qdrant
-    const qdrantPoints = await qdrant.retrieve('movies', {
+    const qdrantPoints = await qdrant.retrieve(QDRANT_COLLECTION, {
         ids: favoriteIds,
         with_vector: true,
         with_payload: ['is_anime']
@@ -122,7 +123,7 @@ serve(async (req) => {
         ? ANIME_CANDIDATE_LIMIT
         : Math.max(BASE_CANDIDATE_LIMIT, requestedCategories.size * BASE_CANDIDATE_LIMIT);
 
-    const queryCandidates = (limit: number) => qdrant.query('movies', {
+    const queryCandidates = (limit: number) => qdrant.query(QDRANT_COLLECTION, {
         query: targetVector,
         limit,
         filter: {

@@ -1,0 +1,43 @@
+name: Catalog Seeder Worker
+
+on:
+  workflow_dispatch:
+    inputs:
+      max_minutes:
+        description: 'Max runtime in minutes (the script saves progress and resumes on the next run)'
+        required: false
+        default: '120'
+      limit:
+        description: 'Test run: stop each bucket after this many new titles (0 = full quota)'
+        required: false
+        default: '0'
+
+jobs:
+  seed_catalog:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: './seederAi/package-lock.json'
+
+      - name: Install Dependencies
+        working-directory: ./seederAi
+        run: npm ci
+
+      - name: Run Catalog Seeder Script
+        working-directory: ./seederAi
+        env:
+          MAX_MINUTES: ${{ inputs.max_minutes }}
+          LIMIT: ${{ inputs.limit }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          TMDB_TOKEN: ${{ secrets.TMDB_TOKEN }}
+        run: node seed_catalog.js --max-minutes="$MAX_MINUTES" --limit="${LIMIT:-0}"

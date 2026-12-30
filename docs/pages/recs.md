@@ -6,7 +6,10 @@ The ML Recommendations page functions as a personalized "Taste Engine," allowing
 
 The recommendation pipeline integrates several tools to translate user input into actionable outputs:
 
-* **Supabase Edge Functions:** Houses the core ML logic (`/functions/v1/get-recommendations`), performing vector-based nearest-neighbor searches against Catalogd's machine-learning embedded database (`global_movies`).
+* **Supabase Edge Functions:** Houses the core ML logic (`/functions/v1/get-recommendations`), which averages the favorite item vectors and runs nearest-neighbor search in the Qdrant collection `movies_v2`. Vectors are built from up to 25 English tags plus a short English overview (no title, no characters). Catalog metadata stays in Supabase `global_movies`.
+
+
+* **Qdrant:** Stores the 384-dimensional vectors in the `movies_v2` collection and returns the nearest matches with similarity scores. The old `movies` collection stays live only until the rebuild cutover.
 
 
 * **TMDB & OpenLibrary APIs:** Used to drive the live search bar, allowing users to find and select their "Vibe Inputs". These APIs are also queried post-calculation to retrieve the `watch/providers` and high-resolution posters for the resulting matches.

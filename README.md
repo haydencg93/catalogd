@@ -100,6 +100,8 @@ This section provides a technical breakdown of Catalogd's background architectur
 |  - index.js/scraper    : Cheerio-based AnimeFillerList Scraper                        |
 |  - fill_characters.js  : TMDB Batch Cast & Character Ingestion                        |
 |  - generate_embeddings : Xenova Transformers -> 384-dim Vectors -> Qdrant DB          |
+|  - seed_catalog.js     : TMDB/OpenLibrary Catalog Seeder -> Supabase                  |
+|  - refresh_catalog.js  : Refresh Existing Catalog Rows to Current ML Rules            |
 |  - update_stats.js     : Aggregation Worker (Actor/Director Tallies + Openverse)      |
 |  - update_vibes.js     : Visual Vibe Resolver (Openverse OAuth2 + Keyword Overrides)  |
 |  - update_generated_lists.js : Read-Only Generated Lists Worker (TMDB + Follows)      |
@@ -184,35 +186,38 @@ $("table.EpisodeList tr").each((i, el) => {
 
 - Movies: `/3/movie/${id}/credits`
 
-3. Maps `character` fields (or `roles[0].character` for TV), cleans out empty strings, slices the top 15 actors, and joins them into a comma-delimited string.
+3. Extracts up to 15 unique character names (`character` for movies, `roles[0].character` for TV) with the shared helper in `seederAi/lib/catalog-media.js`.
 
-4. Updates the `characters` column in `global_movies`.
+4. Updates the `characters` column in `global_movies`. When TMDB has no cast, it saves an empty string instead of `"None"` so the row is not selected again.
 
-5. Enforces an explicit 250ms pause between items (`await delay(250)`) to maintain an external request rate of 4 requests/sec, well below API thresholds.
+5. Uses the shared TMDB client (`seederAi/lib/tmdb-client.js`), which paces requests at 120ms and retries rate-limit or server errors. Characters are used only by the Advanced Search character filter; they are not part of the ML model or the Qdrant payload.
 
 ### D. ML Vector Embedding Pipeline (`generate_embeddings.js`)
 
-- **Purpose**: Generates mathematical vector embeddings from catalog text descriptions, indexing them into Qdrant for semantic search and recommendation matching.
+- **Purpose**: Generates mathematical vector embeddings from catalog text, indexing them into Qdrant for the Recommendations page and Similar Titles.
+
+- **Model**: `@huggingface/transformers` running `Xenova/all-MiniLM-L6-v2` locally (Q8 quantization, CPU, mean pooling, normalized 384-dimensional vectors).
+
+- **Vector text recipe** (shared rules in `seederAi/lib/catalog-rules.js` and `js/logic/catalog-logic.js`):
+    - Up to **25 English tags**, genres first (TMDB genres + keywords, or OpenLibrary subjects). Junk subjects (for example `"Accessible book"`, `"Protected DAISY"`, `"in library"`, `"Large type books"`) are dropped and duplicates are removed (case-insensitive).
+    - Then the **English overview**, cut to 110 words so it fits next to the tags in the model input.
+    - **No title and no characters.** Missing English overviews are skipped; `"None"` and `"No overview available."` never enter the text. Rows with no usable tags are marked embedded without a vector.
 
 - **Mechanism**:
 
-1. Loads `@huggingface/transformers` locally using the `Xenova/all-MiniLM-L6-v2` model with Q8 quantization and CPU inference. Model files are downloaded from the official Hugging Face repository.
+1. Queries `global_movies` for rows with `is_embedded = false` and `tags IS NOT NULL` in batches of 100.
 
-2. Queries `global_movies` for un-indexed records (`is_embedded = false` and `tags IS NOT NULL`) in batches of 100.
+2. Builds the vector text with `buildCatalogVectorText({ tags, overview })`.
 
-3. Concatenates media context: `mathInputString = ${movie.tags}`, `${movie.characters || ''}`.
+3. Upserts points into the Qdrant collection **`movies_v2`** (384 dimensions, Cosine distance, payload index on `media_type`) with payload `title`, `overview`, `media_type`, `is_anime`, `popularity`, `release_year`. Characters are not stored in Qdrant; they stay in Supabase for Advanced Search.
 
-4. Computes normalized, mean-pooled 384-dimensional dense vectors.
-
-5. Upserts points into Qdrant collection `'movies'` alongside rich search payloads (`title`, `characters`, `overview`, `media_type`, `popularity`, `release_year`).
-
-6. Updates `global_movies.is_embedded = true`.
+4. Marks those rows `is_embedded = true` only after the batch upsert succeeds. Embedding is idempotent: rerunning upserts the same point IDs.
 
 ```javascript
-// Embedding computation and vector upsert
-const output = await generateEmbedding(mathInputString, { pooling: "mean", normalize: true });
+const text = buildCatalogVectorText({ tags: movie.tags, overview: movie.overview });
+const output = await generateEmbedding(text, { pooling: "mean", normalize: true });
 
-await qdrant.upsert("movies", {
+await qdrant.upsert("movies_v2", {
     wait: true,
     points: [
         {
@@ -220,9 +225,9 @@ await qdrant.upsert("movies", {
             vector: Array.from(output.data),
             payload: {
                 title: movie.title,
-                characters: movie.characters,
                 overview: movie.overview,
                 media_type: movie.media_type,
+                is_anime: movie.is_anime === true,
                 popularity: movie.popularity,
                 release_year: movie.release_year,
             },
@@ -230,6 +235,13 @@ await qdrant.upsert("movies", {
     ],
 });
 ```
+
+- **Catalog seed and refresh workers** (one-time, manual, resumable; see the [ML Embedding Rebuild & Catalog Seed Runbook](docs/actions/ml-embeddings.md)):
+    - `seederAi/setup_qdrant.js` creates `movies_v2` and the `media_type` payload index, prints `--status`, and can delete the old collection after the swap.
+    - `seederAi/refresh_catalog.js` refreshes existing `global_movies` rows from TMDB/OpenLibrary to the same rules (25 cleaned tags, English overview or null, up to 15 characters, `is_embedded = false`).
+    - `seederAi/seed_catalog.js` fills four targets: movies 10,000 (80% vote count, 20% popularity, no anime), TV 10,000 (80% vote count, 20% popularity, no anime), anime 5,000 (movie + TV, 80% vote count, 20% popularity), and books 7,500 (80% reading log, 20% rating; English works, rating bucket needs at least 5 ratings). Per bucket, if more than 75% of the quota is already in Supabase, it keeps pulling deeper until new titles reach 50% of the quota. Progress is stored in the Supabase Storage bucket `catalog-seeder`.
+    - GitHub Actions: manual `workflow_dispatch` workflows `refresh-catalog.yml` (Catalog Refresh Worker) and `seed-catalog.yml` (Catalog Seeder Worker) each accept `max_minutes` (default 120); the seeder also accepts `limit` (new titles per bucket for a test run, 0 = full quota). The Nightly ML Embedding Worker can also be started manually and resumes until no rows remain.
+    - The Edge Function reads `movies_v2`. The old `movies` collection stays live until the swap.
 
 ### E. Analytics & Heavy Insights Worker (`update_stats.js`)
 
@@ -299,20 +311,20 @@ Apply `supabase/migrations/20261229000000_create_generated_lists.sql` before the
 
 ## 2. External API Reference
 
-| Service         | Primary Endpoints Used                                                                              | Authentication Method                       | Usage Context                                                 |
-| --------------- | --------------------------------------------------------------------------------------------------- | ------------------------------------------- | ------------------------------------------------------------- |
-| **TMDB**        | `/search/*`, `/discover/*`, `/{type}/{id}`, `/trending/*`, `/watch/providers`, `/aggregate_credits` | Proxy Header / Bearer Token (`TMDB_TOKEN`)  | Core metadata, watch providers, credit listings, and cast     |
-| **OpenLibrary** | `/search.json`, `/authors/{id}.json`, `/works/{id}.json`, `/trending/daily.json`                    | Public / Anonymous                          | Book metadata, page counts, author biographies, cover art     |
-| **MusicBrainz** | `/ws/2/release`, `/ws/2/release-group`, `/ws/2/artist`                                             | Public API through the proxy                | Album search, release dates, tracklists, artist/release tags   |
-| **Cover Art Archive** | `/release/{MBID}`                                                                             | Public API                                  | Release cover artwork                                          |
-| **ListenBrainz**| `/1/user/{name}/listens`, `/1/stats/user/{name}/releases`, `/1/popularity/top-release-groups-for-artist/{MBID}` | Public API                       | Listen imports and music popularity                           |
-| **YouTube**     | [https://www.youtube.com/oembed](https://www.youtube.com/oembed)                                    | Public / Anonymous                          | Video title resolution, channel attribution, thumbnails       |
-| **TVMaze**      | `/shows/{id}/episodes`, `/lookup/shows`, `/shows/{id}/seasons`                                      | Public / Anonymous                          | TV episode air dates, episode summaries, guest star lists     |
-| **Wikipedia**   | `/api/rest_v1/page/summary/*`, `/w/api.php?action=parse`                                            | Public / Origin CORS                        | Character overviews, plot synopses, infobox summaries         |
-| **Wikidata**    | [https://query.wikidata.org/sparql](https://query.wikidata.org/sparql)                              | Public SPARQL (`Accept: application/json`)  | Bridges TMDB/TVDB IDs to canonical Wikipedia article titles   |
-| **TheTVDB**     | `/v4/lists/{id}/extended`, `/v4/movies/{id}/extended`, `/v4/series/{id}/extended`                   | Proxy Header / API Token                    | Franchise sagas, universe groupings, collection lists         |
-| **Openverse**   | `/v1/auth_tokens/token/`, `/v1/images/`                                                             | OAuth2 Bearer Token (`OPENVERSE_CLIENT_ID`) | Curated CC0 and Creative Commons background imagery for Vibes |
-| **Qdrant**      | Collection `movies` (`/collections/movies/points`)                                                  | API Key (`QDRANT_API_KEY`)                  | Stores vector points and serves Edge Function vector search   |
+| Service               | Primary Endpoints Used                                                                                          | Authentication Method                       | Usage Context                                                                                                  |
+| --------------------- | --------------------------------------------------------------------------------------------------------------- | ------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| **TMDB**              | `/search/*`, `/discover/*`, `/{type}/{id}`, `/trending/*`, `/watch/providers`, `/aggregate_credits`             | Proxy Header / Bearer Token (`TMDB_TOKEN`)  | Core metadata, watch providers, credit listings, and cast                                                      |
+| **OpenLibrary**       | `/search.json`, `/authors/{id}.json`, `/works/{id}.json`, `/trending/daily.json`                                | Public / Anonymous                          | Book metadata, page counts, author biographies, cover art                                                      |
+| **MusicBrainz**       | `/ws/2/release`, `/ws/2/release-group`, `/ws/2/artist`                                                          | Public API through the proxy                | Album search, release dates, tracklists, artist/release tags                                                   |
+| **Cover Art Archive** | `/release/{MBID}`                                                                                               | Public API                                  | Release cover artwork                                                                                          |
+| **ListenBrainz**      | `/1/user/{name}/listens`, `/1/stats/user/{name}/releases`, `/1/popularity/top-release-groups-for-artist/{MBID}` | Public API                                  | Listen imports and music popularity                                                                            |
+| **YouTube**           | [https://www.youtube.com/oembed](https://www.youtube.com/oembed)                                                | Public / Anonymous                          | Video title resolution, channel attribution, thumbnails                                                        |
+| **TVMaze**            | `/shows/{id}/episodes`, `/lookup/shows`, `/shows/{id}/seasons`                                                  | Public / Anonymous                          | TV episode air dates, episode summaries, guest star lists                                                      |
+| **Wikipedia**         | `/api/rest_v1/page/summary/*`, `/w/api.php?action=parse`                                                        | Public / Origin CORS                        | Character overviews, plot synopses, infobox summaries                                                          |
+| **Wikidata**          | [https://query.wikidata.org/sparql](https://query.wikidata.org/sparql)                                          | Public SPARQL (`Accept: application/json`)  | Bridges TMDB/TVDB IDs to canonical Wikipedia article titles                                                    |
+| **TheTVDB**           | `/v4/lists/{id}/extended`, `/v4/movies/{id}/extended`, `/v4/series/{id}/extended`                               | Proxy Header / API Token                    | Franchise sagas, universe groupings, collection lists                                                          |
+| **Openverse**         | `/v1/auth_tokens/token/`, `/v1/images/`                                                                         | OAuth2 Bearer Token (`OPENVERSE_CLIENT_ID`) | Curated CC0 and Creative Commons background imagery for Vibes                                                  |
+| **Qdrant**            | Collection `movies_v2` (`/collections/movies_v2/points`)                                                        | API Key (`QDRANT_API_KEY`)                  | Stores vector points and serves Edge Function vector search (old `movies` collection is deleted after cutover) |
 
 ### Music API deployment and database compatibility
 
@@ -369,7 +381,7 @@ Catalogd relies on a heavily relational PostgreSQL database via Supabase to main
 
 ### Background Worker Queues
 
-- **`global_movies`**: A cached registry of TMDB and OpenLibrary items used specifically by the machine learning pipeline, tracking whether an item has been successfully embedded (`is_embedded`).
+- **`global_movies`**: A cached registry of TMDB and OpenLibrary items used by the machine learning pipeline. `tags`, `overview`, `title`, `media_type`, and `is_anime` feed Qdrant vectors and payloads; `is_embedded` tracks writes to the `movies_v2` collection. `characters` is used only by the Advanced Search character filter, not by the ML model.
 
 - **`user_stats` & `vibes_control`**: Queue tables for heavy background processing. When a user requests updated analytics or vibe artwork, the `needs_update` boolean is flagged, alerting the background workers to process the row.
 
@@ -385,7 +397,7 @@ To keep the frontend serverless and snappy, all backend scripts (detailed in Par
 
 Catalogd performs its heavy lifting starting at midnight UTC (`0 0 * * *`) via standard cron jobs:
 
-- **Nightly ML Embedding Worker (`nightly-embed.yml`):** Targets the `seederAi` directory. It sequentially executes `fill_characters.js` to enrich media metadata, followed immediately by `generate_embeddings.js` to compute vector points and push them to the Qdrant database.
+- **Nightly ML Embedding Worker (`nightly-embed.yml`):** Targets the `seederAi` directory. It sequentially executes `fill_characters.js` to enrich Advanced Search character data, followed immediately by `generate_embeddings.js` to compute vector points and push them to the `movies_v2` Qdrant collection. It can be started manually and resumes until all pending rows are embedded.
 
 - **Nightly Vibe Updater (`nightly-vibes.yml`):** Targets the `vibes` directory, running `update_vibes.js` to query the Openverse API and map new background art for users whose tastes have changed.
 
@@ -394,6 +406,16 @@ Catalogd performs its heavy lifting starting at midnight UTC (`0 0 * * *`) via s
 - **Nightly Generated Lists Worker (`update-generated-lists.yml`):** Targets the `generatedListsWorker` directory, running `update_generated_lists.js` at `00:11 UTC` to rebuild each user's private, read-only generated lists from followed TV/anime shows and their watch history.
 
 - **Anime Filler Scraper (`scrape-anime.yml`):** Targets the `animeFillerListApi` directory, running `index.js` to scrape new episode data. Notably, this workflow also features a `workflow_dispatch` trigger, allowing administrators to manually trigger a scrape for a specific anime by providing an `anime_name` input directly from the GitHub UI.
+
+### Manual ML Rebuild Workers
+
+These workflows have `workflow_dispatch` only (no schedule, no push trigger). Each accepts a `max_minutes` input (default 120), saves its state in the Supabase Storage bucket `catalog-seeder`, and resumes on the next run.
+
+- **Catalog Refresh Worker (`refresh-catalog.yml`):** Runs `seederAi/refresh_catalog.js` to refresh existing `global_movies` rows to the current ML text rules (25 cleaned tags, English overview or null, up to 15 characters, `is_embedded = false`).
+
+- **Catalog Seeder Worker (`seed-catalog.yml`):** Runs `seederAi/seed_catalog.js` to add the top movies, TV shows, anime, and books to Supabase. Run it again until all bucket targets are met.
+
+See [docs/actions/ml-embeddings.md](docs/actions/ml-embeddings.md) for the full rebuild and cutover steps, including the `movies_v2` swap and Edge Function deploy.
 
 ### Hourly Queues
 

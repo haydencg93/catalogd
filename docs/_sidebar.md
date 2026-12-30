@@ -14,6 +14,9 @@
   * [API Proxy Server through Cloudflare](features/proxy.md)
   * [Supabase Database](features/supabase.md) -->
 
+* **Machine Learning**
+  * [ML Embedding Rebuild & Catalog Seed Runbook](actions/ml-embeddings.md)
+
 * **Pages**
   * [Home Page](pages/index.md)
   * [Advanced Search Page](pages/adv-search.md)

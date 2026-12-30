@@ -1,116 +1,111 @@
-const { createClient } = require('@supabase/supabase-js');
-const path = require('node:path');
-const WebSocket = require('ws'); 
+const { createClient } = require("@supabase/supabase-js");
+const path = require("node:path");
+const WebSocket = require("ws");
 
 // Load configuration and environment variables
-const config = require('../config/config.json');
-require('dotenv').config({ path: path.join(__dirname, '../misc/.env') });
+const config = require("../config/config.json");
+require("dotenv").config({ path: path.join(__dirname, "../misc/.env") });
+
+const { extractCharacterString } = require("./lib/catalog-media");
+const { createTmdbClient } = require("./lib/tmdb-client");
+
+const BATCH_SIZE = 50;
+
+const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+if (!serviceKey) {
+    console.error("[E] Missing SUPABASE_SERVICE_ROLE_KEY in misc/.env.");
+    process.exit(1);
+}
 
 // Initialize Supabase Client
-const supabase = createClient(config.supabase_url, process.env.SUPABASE_SERVICE_ROLE_KEY, {
+const supabase = createClient(config.supabase_url, serviceKey, {
     auth: { persistSession: false, autoRefreshToken: false },
-    realtime: { transport: WebSocket } 
+    realtime: { transport: WebSocket },
 });
-
-// Helper function to pause execution (Rate Limiting)
-const delay = (ms) => new Promise(resolve => setTimeout(resolve, ms));
 
 async function fillMissingCharacters() {
     console.log("[I] Starting TMDB Character Fetcher...");
-    
-    let keepRunning = true;
+
+    const tmdb = createTmdbClient({ token: process.env.TMDB_TOKEN });
     let totalUpdated = 0;
 
-    const tmdbOptions = {
-        method: 'GET',
-        headers: {
-            accept: 'application/json',
-            Authorization: `Bearer ${process.env.TMDB_TOKEN}`
+    while (true) {
+        // 1. Fetch a batch of 50 items that were never checked for characters
+        console.log("[I] Fetching next batch of 50 items from Supabase...");
+        const { data: mediaItems, error: fetchError } = await supabase
+            .from("global_movies")
+            .select("tmdb_id, title, media_type")
+            .is("characters", null)
+            .in("media_type", ["movie", "tv"]) // Books don't use TMDB
+            .order("tmdb_id", { ascending: true })
+            .limit(BATCH_SIZE);
+
+        if (fetchError) {
+            console.error("[E] Supabase Fetch Error:", fetchError.message);
+            process.exitCode = 1;
+            return;
         }
-    };
 
-    while (keepRunning) {
-        try {
-            // 1. Fetch a batch of 50 items that are missing characters
-            console.log("[I] Fetching next batch of 50 items from Supabase...");
-            const { data: mediaItems, error: fetchError } = await supabase
-                .from('global_movies')
-                .select('tmdb_id, title, media_type')
-                .is('characters', null)
-                .in('media_type', ['movie', 'tv']) // Books don't use TMDB
-                .limit(50);
+        if (!mediaItems || mediaItems.length === 0) {
+            console.log("\n[S] SUCCESS! No more missing characters found.");
+            console.log(`[I] Total rows updated: ${totalUpdated}`);
+            return;
+        }
 
-            if (fetchError) {
-                console.error("[E] Supabase Fetch Error:", fetchError.message);
-                await delay(5000);
+        let batchUpdated = 0;
+
+        for (const item of mediaItems) {
+            // Characters are used only by Advanced Search. They never enter the ML vector.
+            let characterString = "";
+            let canSave = true;
+
+            try {
+                const credits = await tmdb.getCredits(item.media_type, item.tmdb_id);
+                if (credits) {
+                    characterString = extractCharacterString(
+                        item.media_type,
+                        item.media_type === "tv" ? { aggregate_credits: credits } : { credits },
+                    );
+                }
+            } catch (tmdbErr) {
+                // Transient failure: leave the row NULL so a later run retries it.
+                console.error(`[E] TMDB Fetch Error for ${item.title}:`, tmdbErr.message);
+                canSave = false;
+            }
+
+            if (!canSave) continue;
+
+            // Save '' when there is no cast, so the row is never selected again.
+            const { error: updateError } = await supabase
+                .from("global_movies")
+                .update({ characters: characterString })
+                .eq("tmdb_id", item.tmdb_id);
+
+            if (updateError) {
+                console.error(
+                    `[E] Failed to save characters for ${item.title}:`,
+                    updateError.message,
+                );
                 continue;
             }
 
-            if (!mediaItems || mediaItems.length === 0) {
-                console.log(`\n[S] SUCCESS! No more missing characters found.`);
-                console.log(`[I] Total rows updated: ${totalUpdated}`);
-                break;
-            }
+            totalUpdated++;
+            batchUpdated++;
+            const preview = characterString ? `${characterString.substring(0, 40)}...` : "(none)";
+            console.log(`[S] (${totalUpdated}) Updated ${item.title}: ${preview}`);
+        }
 
-            // 2. Process each item one by one to respect rate limits
-            for (const item of mediaItems) {
-                let characterString = 'None'; // Default if none found or error occurs
-
-                try {
-                    // Choose the correct endpoint (matching your frontend logic)
-                    const endpoint = item.media_type === 'tv' ? 'aggregate_credits' : 'credits';
-                    const url = `https://api.themoviedb.org/3/${item.media_type}/${item.tmdb_id}/${endpoint}?language=en-US`;
-
-                    const response = await fetch(url, tmdbOptions);
-                    
-                    if (response.ok) {
-                        const res = await response.json();
-                        if (res && res.cast && res.cast.length > 0) {
-                            // Map out the characters depending on the TV/Movie data structure
-                            let characters = [];
-                            if (item.media_type === 'tv') {
-                                characters = res.cast.map(c => c.roles && c.roles.length > 0 ? c.roles[0].character : null);
-                            } else {
-                                characters = res.cast.map(c => c.character);
-                            }
-                            
-                            // Filter out blanks, grab the top 15, and combine into a string
-                            const cleanChars = characters.filter(Boolean).slice(0, 15);
-                            if (cleanChars.length > 0) {
-                                characterString = cleanChars.join(', ');
-                            }
-                        }
-                    } else {
-                        console.warn(`[W] TMDB returned ${response.status} for ${item.title}`);
-                    }
-
-                } catch (tmdbErr) {
-                    console.error(`[E] TMDB Fetch Error for ${item.title}:`, tmdbErr.message);
-                }
-
-                // 3. Update the row in Supabase
-                const { error: updateError } = await supabase
-                    .from('global_movies')
-                    .update({ characters: characterString })
-                    .eq('tmdb_id', item.tmdb_id);
-
-                if (updateError) {
-                    console.error(`[E] Failed to save characters for ${item.title}:`, updateError.message);
-                } else {
-                    totalUpdated++;
-                    console.log(`[S] (${totalUpdated}) Updated ${item.title}: ${characterString.substring(0, 40)}...`);
-                }
-
-                // 4. Rate Limiting: Wait 250ms before hitting TMDB and Supabase again
-                // (This guarantees a maximum of 4 requests per second, which is ultra-safe)
-                await delay(250);
-            }
-
-        } catch (err) {
-            console.error("[E] Fatal Script Error during batch:", err.message);
-            keepRunning = false;
+        if (batchUpdated === 0) {
+            console.warn(
+                "[W] No rows were updated in this batch. Stopping so the next run can retry.",
+            );
+            process.exitCode = 1;
+            return;
         }
     }
 }
 
-fillMissingCharacters();
+fillMissingCharacters().catch((error) => {
+    console.error("[E] Fatal character filler error:", error.message);
+    process.exitCode = 1;
+});

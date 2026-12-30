@@ -24,6 +24,7 @@ import {
     categorizeProviders,
     normalizeCredits,
 } from "./logic/details-logic.js";
+import { cleanOverview, cleanTags } from "./logic/catalog-logic.js";
 
 // Load configuration and initialize Supabase client
 let PROXY_URL = "";
@@ -3496,6 +3497,37 @@ async function prepareSimilarItem(rec) {
     return item;
 }
 
+async function fetchQueueTmdbMedia(mediaType, mediaId) {
+    try {
+        const response = await fetch(
+            `${PROXY_URL}/api/tmdb/${mediaType}/${mediaId}?language=en-US&append_to_response=keywords`,
+        );
+
+        if (!response.ok) {
+            console.warn(`[ML Debug] TMDB details request failed with ${response.status}.`);
+            return null;
+        }
+
+        const res = await response.json();
+
+        if (!res || res.success === false || !res.id) {
+            return null;
+        }
+
+        return res;
+    } catch (error) {
+        console.warn("[ML Debug] TMDB details request failed:", error);
+        return null;
+    }
+}
+
+function getTmdbQueueTags(mediaType, res) {
+    const genres = res.genres ? res.genres.map((g) => g.name) : [];
+    const kwList = mediaType === "tv" ? res.keywords?.results || [] : res.keywords?.keywords || [];
+
+    return cleanTags([...genres, ...kwList.map((k) => k.name)]);
+}
+
 async function checkAndQueueMedia(mediaId, mediaType, config) {
     if (!["movie", "tv", "book"].includes(mediaType)) return;
 
@@ -3518,7 +3550,7 @@ async function checkAndQueueMedia(mediaId, mediaType, config) {
             status,
         } = await supabaseClient
             .from("global_movies")
-            .select("tmdb_id, title, media_type, is_anime")
+            .select("tmdb_id, title, media_type, is_anime, tags")
             .eq("tmdb_id", universalId)
             .maybeSingle();
 
@@ -3543,28 +3575,47 @@ async function checkAndQueueMedia(mediaId, mediaType, config) {
                 return;
             }
 
+            const updates = {};
             const classification = globalData.is_anime;
 
             // Only update confirmed classifications.
             // Never overwrite a known value with null.
             if (typeof classification === "boolean" && existing.is_anime !== classification) {
-                const { error: classificationError } = await supabaseClient
+                updates.is_anime = classification;
+            }
+
+            // TMDB tags can change over time. Refresh them for movie/TV rows only.
+            if (mediaType === "movie" || mediaType === "tv") {
+                const res = await fetchQueueTmdbMedia(mediaType, mediaId);
+
+                if (res) {
+                    const freshTags = getTmdbQueueTags(mediaType, res);
+
+                    if (freshTags && freshTags !== cleanTags(existing.tags)) {
+                        updates.tags = freshTags;
+                    }
+                }
+            }
+
+            if (Object.keys(updates).length > 0) {
+                const { error: updateError } = await supabaseClient
                     .from("global_movies")
                     .update({
-                        is_anime: classification,
+                        ...updates,
+                        is_embedded: false,
                     })
                     .eq("tmdb_id", universalId)
                     .eq("media_type", mediaType);
 
-                if (classificationError) {
-                    console.error(
-                        "[ML Debug] Anime classification update failed:",
-                        classificationError,
-                    );
+                if (updateError) {
+                    console.error("[ML Debug] Global movies update failed:", updateError);
                 } else {
-                    console.log(`[ML Debug] Updated Anime classification for "${existing.title}".`);
+                    console.log(
+                        `[ML Debug] Updated ${Object.keys(updates).join(", ")} for "${existing.title}".`,
+                    );
                 }
             }
+
             console.log(`[ML Debug] Match found! "${existing.title}" is already in DB.`);
             console.log(`[ML Debug] ---------------------------------`);
             return;
@@ -3572,50 +3623,50 @@ async function checkAndQueueMedia(mediaId, mediaType, config) {
 
         console.log("[I] Media not found in Taste Graph. Queuing for nightly ML embedding...");
 
-        let tags = [];
+        let tags = "";
         let title = "";
         let year = null;
         let popularity = 0;
-        let overview = "";
+        let overview = null;
 
         // 2. Fetch the rich tag data based on type
         if (mediaType === "movie" || mediaType === "tv") {
-            const res = await fetch(
-                `${PROXY_URL}/api/tmdb/${mediaType}/${mediaId}?append_to_response=keywords`,
-            ).then((r) => r.json());
+            const res = await fetchQueueTmdbMedia(mediaType, mediaId);
+
+            if (!res) {
+                console.warn("[ML Debug] TMDB media could not be loaded. Aborting upsert.");
+                return;
+            }
 
             title = res.title || res.name || "Unknown Title";
             year = (res.release_date || res.first_air_date || "").split("-")[0];
             popularity = res.popularity;
-            overview = res.overview;
-
-            const genres = res.genres ? res.genres.map((g) => g.name) : [];
-            const kwList =
-                mediaType === "tv" ? res.keywords?.results || [] : res.keywords?.keywords || [];
-            tags = [...genres, ...kwList.map((k) => k.name)];
+            overview = cleanOverview(res.overview);
+            tags = getTmdbQueueTags(mediaType, res);
         } else if (mediaType === "book") {
             const res = await fetch(
                 `https://openlibrary.org${normalizeOpenLibraryId(mediaId)}.json`,
             ).then((r) => r.json());
             title = res.title || "Unknown Book";
             year = res.first_publish_date ? res.first_publish_date : null;
-            overview =
+            overview = cleanOverview(
                 typeof res.description === "string"
                     ? res.description
-                    : res.description?.value || "";
-            tags = res.subjects
+                    : res.description?.value || "",
+            );
+            const subjectNames = res.subjects
                 ? res.subjects.map((s) => (typeof s === "string" ? s : s.name || ""))
                 : [];
+            tags = cleanTags(subjectNames);
         }
 
-        if (tags.length === 0) {
+        if (!tags) {
             console.log("[ML Debug] No tags found. Aborting upsert.");
             return;
         }
 
         console.log(`[ML Debug] Preparing to upsert: ${title} with ID: ${universalId}`);
 
-        // 3. Silently push it to Supabase
         // 3. Silently push new media to Supabase
         const { error: upsertError } = await supabaseClient.from("global_movies").upsert(
             {
@@ -3623,8 +3674,8 @@ async function checkAndQueueMedia(mediaId, mediaType, config) {
                 title,
                 release_year: year ? String(year) : null,
                 popularity: popularity || 0,
-                overview: typeof overview === "string" ? overview : "No overview available.",
-                tags: tags.slice(0, 15).join(", "),
+                overview,
+                tags,
                 media_type: mediaType,
                 is_anime: globalData.is_anime,
                 is_embedded: false,
